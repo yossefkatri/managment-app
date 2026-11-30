@@ -15,7 +15,6 @@ export default function DashboardPage({
   month,
   onMonthChange,
   onAdd,
-  onAddCyclic,
   onDelete,
   onManageCyclic,
   hasDemo,
@@ -63,7 +62,7 @@ export default function DashboardPage({
         />
       </Card>
 
-      <TransactionForm onAdd={onAdd} onAddCyclic={onAddCyclic} />
+      <TransactionForm onAdd={onAdd} />
 
       <Card padding="$4" borderWidth={1} borderColor="$border-color">
         <SizableText size="$5" fontWeight="700" marginBottom="$2">

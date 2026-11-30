@@ -117,7 +117,6 @@ export default function App() {
         month={month}
         onMonthChange={setMonth}
         onAdd={addTx}
-        onAddCyclic={addCyclic}
         onDelete={deleteTx}
         onManageCyclic={() => navigate('cyclic')}
         hasDemo={hasDemo}
