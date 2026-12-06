@@ -29,6 +29,8 @@ export default function CyclicForm({ initial, onSubmit, onCancel }) {
   const submit = () => {
     if (!valid) return
     onSubmit({
+      // Editing keeps fields this form doesn't show, such as the rule's amount changes
+      ...initial,
       id: initial?.id ?? crypto.randomUUID(),
       type,
       amount: value,
@@ -55,7 +57,7 @@ export default function CyclicForm({ initial, onSubmit, onCancel }) {
       <XStack gap="$2" flexWrap="wrap">
         <YStack flex={1} minWidth={120} gap="$1">
           <SizableText size="$2" color="$color-10">
-            סכום חודשי
+            {initial?.amountChanges?.length ? 'סכום התחלתי' : 'סכום חודשי'}
           </SizableText>
           <Input
             placeholder="סכום ₪"

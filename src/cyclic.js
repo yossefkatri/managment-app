@@ -1,7 +1,10 @@
 // Cyclic (recurring) incomes and expenses.
 //
 // Only the rule is stored (locally and in Drive):
-//   { id, type, amount, description, category, dayOfMonth, startMonth: 'YYYY-MM', endMonth: 'YYYY-MM' | null }
+//   { id, type, amount, description, category, dayOfMonth, startMonth: 'YYYY-MM', endMonth: 'YYYY-MM' | null,
+//     amountChanges?: [{ fromMonth: 'YYYY-MM', amount }] }
+// `amount` applies from `startMonth`; each entry in `amountChanges` (sorted by month) replaces it from its
+// `fromMonth` onward. Rules saved before amount changes existed have no `amountChanges`.
 // The monthly occurrences are never stored - they are generated from the rules whenever they are displayed.
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -24,6 +27,32 @@ export const occurrenceDate = (dayOfMonth, ym) => `${ym}-${pad(Math.min(dayOfMon
 /** True when the rule produces an occurrence in month `ym`. */
 export const isActiveIn = (rule, ym) => rule.startMonth <= ym && (!rule.endMonth || ym <= rule.endMonth)
 
+/** The rule's amount in month `ym`: the latest amount change at or before `ym`, otherwise `rule.amount`. */
+export function amountIn(rule, ym) {
+  let amount = rule.amount
+  for (const change of rule.amountChanges ?? []) {
+    if (change.fromMonth <= ym) amount = change.amount
+  }
+  return amount
+}
+
+/**
+ * Returns a copy of the rule whose amount is `amount` from `fromMonth` onward.
+ * Later changes are dropped, since the new amount applies to every month from `fromMonth`.
+ * A change at or before the start month simply replaces the rule's amount.
+ */
+export function withAmountChange(rule, fromMonth, amount) {
+  if (fromMonth <= rule.startMonth) return { ...rule, amount, amountChanges: [] }
+  const earlier = (rule.amountChanges ?? []).filter((c) => c.fromMonth < fromMonth)
+  return { ...rule, amountChanges: [...earlier, { fromMonth, amount }] }
+}
+
+/** Returns a copy of the rule without the amount change that starts in `fromMonth`. */
+export const withoutAmountChange = (rule, fromMonth) => ({
+  ...rule,
+  amountChanges: (rule.amountChanges ?? []).filter((c) => c.fromMonth !== fromMonth),
+})
+
 /**
  * Generates the occurrences of every rule for the months `fromMonth`..`toMonth` (inclusive).
  * Each occurrence looks like a normal transaction, plus `cyclicId` pointing back at its rule.
@@ -39,7 +68,7 @@ export function expandCyclic(rules, fromMonth, toMonth) {
         id: `cyclic-${rule.id}-${ym}`,
         cyclicId: rule.id,
         type: rule.type,
-        amount: rule.amount,
+        amount: amountIn(rule, ym),
         description: rule.description,
         category: rule.category,
         date: occurrenceDate(rule.dayOfMonth, ym),
