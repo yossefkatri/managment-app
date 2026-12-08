@@ -10,10 +10,8 @@ const DIRTY_KEY = 'budget-tracker:dirty'
 // Wait this long after the last change before uploading, so fast edits become one upload.
 const SAVE_DELAY_MS = 1500
 
-// Demo rows are for testing only and never go to Drive
-const realOnly = (transactions) => transactions.filter((t) => !t.demo)
-/** What gets saved: the real transactions and the cyclic rules (never their generated occurrences). */
-const savedPart = (data) => ({ transactions: realOnly(data.transactions), cyclic: data.cyclic })
+/** What gets saved: the transactions and the cyclic rules (never their generated occurrences). */
+const savedPart = (data) => ({ transactions: data.transactions, cyclic: data.cyclic })
 /** JSON of the saved part only. Used to compare "what we have" with "what Drive has". */
 const serialize = (data) => JSON.stringify(savedPart(data))
 /** An account with no data, used after sign-out. */
@@ -44,7 +42,7 @@ const setDirty = (value) => {
 }
 
 /**
- * Builds the content of the Drive file: a format version, a save time, the real transactions
+ * Builds the content of the Drive file: a format version, a save time, the transactions
  * and the cyclic rules. Version 2 added `cyclic`.
  */
 const toPayload = (data) => ({
@@ -174,16 +172,15 @@ export default function useCloudSync(data, setData) {
           baseline.current = serialize(merged)
           // Update the ref right away (not only on the next render), so a signOut() that is
           // waiting on this connect sees the merged data as saved
-          const next = { ...merged, transactions: [...merged.transactions, ...latest.current.transactions.filter((t) => t.demo)] }
-          latest.current = next
-          setData(next)
+          latest.current = merged
+          setData(merged)
         } else {
           // New device or another account: the cloud data overrides this device's cache
           fileId.current = file.id
           const remote = fromPayload(await drive.readData(token, file.id))
           baseline.current = serialize(remote)
-          // Replace local data with Drive's, keeping this device's demo rows
-          setData((prev) => ({ ...remote, transactions: [...remote.transactions, ...prev.transactions.filter((t) => t.demo)] }))
+          // Replace local data with Drive's
+          setData(remote)
         }
         setDirty(false)
         setStatus('synced')

@@ -3,7 +3,6 @@ import { Button, H1, ScrollView, XStack, YStack, useMedia } from 'tamagui'
 import LoginScreen from './components/LoginScreen.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import { expandCyclic, firstCyclicMonth } from './cyclic.js'
-import { createDemoTransactions } from './demoData.js'
 import { monthOf, today } from './format.js'
 import CyclicPage from './pages/CyclicPage.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
@@ -28,8 +27,7 @@ function loadList(key) {
 /** This device's copy of the data: { transactions, cyclic }. */
 function loadData() {
   return {
-    // Demo data is never loaded on startup; it only appears when the user toggles it on
-    transactions: loadList(STORAGE_KEY).filter((t) => !t.demo),
+    transactions: loadList(STORAGE_KEY),
     cyclic: loadList(CYCLIC_STORAGE_KEY),
   }
 }
@@ -89,14 +87,6 @@ export default function App() {
   const updateCyclic = (rule) => setCyclic((prev) => prev.map((r) => (r.id === rule.id ? rule : r)))
   const deleteCyclic = (id) => setCyclic((prev) => prev.filter((r) => r.id !== id))
 
-  const [hasDemo, setHasDemo] = useState(false)
-  const toggleDemo = () => {
-    setTransactions((prev) =>
-      hasDemo ? prev.filter((t) => !t.demo) : [...prev, ...createDemoTransactions()],
-    )
-    setHasDemo(!hasDemo)
-  }
-
   const sync = useCloudSync(data, setData)
   if (sync.status === 'signed-out' || (sync.status === 'connecting' && !sync.user)) {
     return <LoginScreen sync={sync} />
@@ -104,11 +94,7 @@ export default function App() {
 
   const content =
     page === 'profile' ? (
-      <ProfilePage
-        sync={sync}
-        transactionCount={transactions.filter((t) => !t.demo).length}
-        cyclicCount={cyclic.length}
-      />
+      <ProfilePage sync={sync} transactionCount={transactions.length} cyclicCount={cyclic.length} />
     ) : page === 'cyclic' ? (
       <CyclicPage rules={cyclic} onAdd={addCyclic} onUpdate={updateCyclic} onDelete={deleteCyclic} />
     ) : (
@@ -119,8 +105,6 @@ export default function App() {
         onAdd={addTx}
         onDelete={deleteTx}
         onManageCyclic={() => navigate('cyclic')}
-        hasDemo={hasDemo}
-        onToggleDemo={toggleDemo}
       />
     )
 

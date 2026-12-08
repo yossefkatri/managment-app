@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Button, Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
+import { Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
 import TrendChart from '../TrendChart.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
@@ -17,8 +17,6 @@ export default function DashboardPage({
   onAdd,
   onDelete,
   onManageCyclic,
-  hasDemo,
-  onToggleDemo,
 }) {
   const monthTx = useMemo(
     () =>
@@ -46,14 +44,9 @@ export default function DashboardPage({
       </XStack>
 
       <Card padding="$4" gap="$3" borderWidth={1} borderColor="$border-color">
-        <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="$2">
-          <SizableText size="$5" fontWeight="700">
-            מגמה חודשית
-          </SizableText>
-          <Button size="sm" variant="outlined" onPress={onToggleDemo}>
-            {hasDemo ? 'הסר נתוני דמה' : 'טען נתוני דמה'}
-          </Button>
-        </XStack>
+        <SizableText size="$5" fontWeight="700">
+          מגמה חודשית
+        </SizableText>
         <TrendChart
           transactions={transactions}
           currentMonth={monthOf(today())}
