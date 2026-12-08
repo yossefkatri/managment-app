@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { buildTrendWindow } from './trendSeries.js'
 
 const W = 680
 const H = 280
@@ -18,32 +19,6 @@ const monthLabel = new Intl.DateTimeFormat('he-IL', { month: 'short', year: '2-d
 const monthLong = new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' })
 
 const toDate = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1)
-const toYm = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-
-// Builds one point per month from the first transaction month to the last (or current) month.
-function buildMonthlySeries(transactions, currentMonth) {
-  if (transactions.length === 0) return []
-  const totals = new Map()
-  for (const t of transactions) {
-    const ym = t.date.slice(0, 7)
-    const row = totals.get(ym) ?? { income: 0, expense: 0 }
-    row[t.type] += t.amount
-    totals.set(ym, row)
-  }
-  const months = [...totals.keys(), currentMonth].sort()
-  const first = toDate(months[0])
-  const last = toDate(months[months.length - 1])
-
-  const points = []
-  let balance = 0
-  for (let d = first; d <= last; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-    const ym = toYm(d)
-    const { income, expense } = totals.get(ym) ?? { income: 0, expense: 0 }
-    balance += income - expense
-    points.push({ month: ym, income, expense, balance })
-  }
-  return points
-}
 
 function niceTicks(min, max, count = 5) {
   if (min === max) max = min + 1
@@ -57,12 +32,16 @@ function niceTicks(min, max, count = 5) {
   return ticks
 }
 
-export default function TrendChart({ transactions, currentMonth, selectedMonth, onSelectMonth }) {
-  const points = useMemo(() => buildMonthlySeries(transactions, currentMonth), [transactions, currentMonth])
+/**
+ * Income, expense and cumulative balance for the selected month and the 2 months on each side of it.
+ * Clicking a month selects it (`onSelectMonth`), which re-centers the window on it.
+ */
+export default function TrendChart({ transactions, selectedMonth, onSelectMonth }) {
+  const points = useMemo(() => buildTrendWindow(transactions, selectedMonth), [transactions, selectedMonth])
   const [hover, setHover] = useState(null)
   const svgRef = useRef(null)
 
-  if (points.length === 0) {
+  if (transactions.length === 0) {
     return <p className="viz-empty">אין עדיין נתונים להצגה בגרף.</p>
   }
 
@@ -74,9 +53,6 @@ export default function TrendChart({ transactions, currentMonth, selectedMonth, 
   const x = (i) => M.left + (points.length === 1 ? PW / 2 : (i / (points.length - 1)) * PW)
   const y = (v) => M.top + PH - ((v - yMin) / (yMax - yMin)) * PH
   const path = (key) => points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p[key])}`).join(' ')
-
-  // Show at most ~8 month labels so they never collide
-  const labelEvery = Math.ceil(points.length / 8)
 
   const indexFromEvent = (e) => {
     const rect = svgRef.current.getBoundingClientRect()
@@ -132,16 +108,14 @@ export default function TrendChart({ transactions, currentMonth, selectedMonth, 
           ))}
 
           {/* x axis labels */}
-          {points.map((p, i) =>
-            i % labelEvery === 0 || i === points.length - 1 ? (
-              <text
-                key={p.month} x={x(i)} y={H - 8} textAnchor="middle"
-                className={p.month === selectedMonth ? 'viz-tick viz-tick-active' : 'viz-tick'}
-              >
-                {monthLabel.format(toDate(p.month))}
-              </text>
-            ) : null,
-          )}
+          {points.map((p, i) => (
+            <text
+              key={p.month} x={x(i)} y={H - 8} textAnchor="middle"
+              className={p.month === selectedMonth ? 'viz-tick viz-tick-active' : 'viz-tick'}
+            >
+              {monthLabel.format(toDate(p.month))}
+            </text>
+          ))}
 
           {/* crosshair */}
           {hp && <line x1={x(hover)} x2={x(hover)} y1={M.top} y2={M.top + PH} className="viz-crosshair" />}

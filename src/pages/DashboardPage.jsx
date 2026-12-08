@@ -4,7 +4,7 @@ import TrendChart from '../TrendChart.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
-import { monthOf, today } from '../format.js'
+import { monthOf } from '../format.js'
 
 /**
  * The selected month: totals, the trend chart, a form for a new transaction, and the month's list.
@@ -34,7 +34,14 @@ export default function DashboardPage({
     <YStack gap="$4">
       <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="$3">
         <H2 size="$8">לוח בקרה</H2>
-        <Input width={170} type="month" value={month} onChangeText={onMonthChange} aria-label="חודש" />
+        {/* Clearing the field would leave no month to center the chart on, so an empty value is ignored */}
+        <Input
+          width={170}
+          type="month"
+          value={month}
+          onChangeText={(value) => value && onMonthChange(value)}
+          aria-label="חודש"
+        />
       </XStack>
 
       <XStack gap="$3" flexWrap="wrap">
@@ -47,12 +54,7 @@ export default function DashboardPage({
         <SizableText size="$5" fontWeight="700">
           מגמה חודשית
         </SizableText>
-        <TrendChart
-          transactions={transactions}
-          currentMonth={monthOf(today())}
-          selectedMonth={month}
-          onSelectMonth={onMonthChange}
-        />
+        <TrendChart transactions={transactions} selectedMonth={month} onSelectMonth={onMonthChange} />
       </Card>
 
       <TransactionForm onAdd={onAdd} />
