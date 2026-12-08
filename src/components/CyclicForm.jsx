@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { Button, Card, Input, Paragraph, SizableText, XStack, YStack } from 'tamagui'
+import { Button, Input, Paragraph, SizableText, XStack, YStack } from 'tamagui'
 import { CATEGORIES, amountText, monthOf, today } from '../format.js'
 import { CategoryPicker, TypeToggle } from './FormParts.jsx'
 
 /**
  * Add or edit a cyclic rule. With `initial` it edits that rule (keeping its id and end month),
- * otherwise it creates a new one starting this month.
+ * otherwise it creates a new one starting this month. Shown inside a Popup (which supplies the title).
  */
-export default function CyclicForm({ initial, onSubmit, onCancel }) {
+export default function CyclicForm({ initial, onSubmit }) {
   const editing = Boolean(initial)
   const [type, setType] = useState(initial?.type ?? 'expense')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
@@ -40,18 +40,10 @@ export default function CyclicForm({ initial, onSubmit, onCancel }) {
       startMonth,
       endMonth: initial?.endMonth ?? null,
     })
-    if (!editing) {
-      setAmount('')
-      setDescription('')
-    }
   }
 
   return (
-    <Card padding="$4" gap="$3" borderWidth={1} borderColor="$border-color">
-      <SizableText size="$5" fontWeight="700">
-        {editing ? 'עריכת תנועה קבועה' : 'תנועה קבועה חדשה'}
-      </SizableText>
-
+    <YStack gap="$3">
       <TypeToggle type={type} onChange={switchType} />
 
       <XStack gap="$2" flexWrap="wrap">
@@ -98,16 +90,9 @@ export default function CyclicForm({ initial, onSubmit, onCancel }) {
 
       <CategoryPicker type={type} category={category} onChange={setCategory} />
 
-      <XStack gap="$2">
-        <Button flex={1} theme="accent" disabled={!valid} opacity={valid ? 1 : 0.5} onPress={submit}>
-          {editing ? 'שמור' : 'הוסף תנועה קבועה'}
-        </Button>
-        {editing && (
-          <Button variant="outlined" onPress={onCancel}>
-            ביטול
-          </Button>
-        )}
-      </XStack>
-    </Card>
+      <Button theme="accent" disabled={!valid} opacity={valid ? 1 : 0.5} onPress={submit}>
+        {editing ? 'שמור' : 'הוסף תנועה קבועה'}
+      </Button>
+    </YStack>
   )
 }

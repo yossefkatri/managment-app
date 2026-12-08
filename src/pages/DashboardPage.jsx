@@ -1,13 +1,14 @@
-import { useMemo } from 'react'
-import { Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
+import { useCallback, useMemo, useState } from 'react'
+import { Button, Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
 import TrendChart from '../TrendChart.jsx'
+import Popup from '../components/Popup.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
 import { monthOf } from '../format.js'
 
 /**
- * The selected month: totals, the trend chart, a form for a new transaction, and the month's list.
+ * The selected month: totals, the trend chart and the month's list. New transactions are added in a popup.
  * `transactions` already includes the occurrences generated from the cyclic rules.
  */
 export default function DashboardPage({
@@ -18,6 +19,8 @@ export default function DashboardPage({
   onDelete,
   onManageCyclic,
 }) {
+  const [adding, setAdding] = useState(false)
+  const closePopup = useCallback(() => setAdding(false), [])
   const monthTx = useMemo(
     () =>
       transactions
@@ -34,14 +37,19 @@ export default function DashboardPage({
     <YStack gap="$4">
       <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="$3">
         <H2 size="$8">לוח בקרה</H2>
-        {/* Clearing the field would leave no month to center the chart on, so an empty value is ignored */}
-        <Input
-          width={170}
-          type="month"
-          value={month}
-          onChangeText={(value) => value && onMonthChange(value)}
-          aria-label="חודש"
-        />
+        <XStack gap="$2" alignItems="center" flexWrap="wrap">
+          {/* Clearing the field would leave no month to center the chart on, so an empty value is ignored */}
+          <Input
+            width={170}
+            type="month"
+            value={month}
+            onChangeText={(value) => value && onMonthChange(value)}
+            aria-label="חודש"
+          />
+          <Button theme="accent" onPress={() => setAdding(true)}>
+            + תנועה חדשה
+          </Button>
+        </XStack>
       </XStack>
 
       <XStack gap="$3" flexWrap="wrap">
@@ -56,8 +64,6 @@ export default function DashboardPage({
         </SizableText>
         <TrendChart transactions={transactions} selectedMonth={month} onSelectMonth={onMonthChange} />
       </Card>
-
-      <TransactionForm onAdd={onAdd} />
 
       <Card padding="$4" borderWidth={1} borderColor="$border-color">
         <SizableText size="$5" fontWeight="700" marginBottom="$2">
@@ -74,6 +80,17 @@ export default function DashboardPage({
           ))
         )}
       </Card>
+
+      {adding && (
+        <Popup title="תנועה חדשה" onClose={closePopup}>
+          <TransactionForm
+            onAdd={(tx) => {
+              onAdd(tx)
+              closePopup()
+            }}
+          />
+        </Popup>
+      )}
     </YStack>
   )
 }

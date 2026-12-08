@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { Button, Card, Input, SizableText, XStack } from 'tamagui'
+import { Button, Input, XStack, YStack } from 'tamagui'
 import { CATEGORIES, amountText, today } from '../format.js'
 import { CategoryPicker, TypeToggle } from './FormParts.jsx'
 
-/** New one-time transaction form. Cyclic transactions are added on the cyclic page. */
+/**
+ * New one-time transaction form, shown inside a Popup (which supplies the title).
+ * Cyclic transactions are added on the cyclic page.
+ */
 export default function TransactionForm({ onAdd }) {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
@@ -29,16 +32,10 @@ export default function TransactionForm({ onAdd }) {
       category,
       date,
     })
-    setAmount('')
-    setDescription('')
   }
 
   return (
-    <Card padding="$4" gap="$3" borderWidth={1} borderColor="$border-color">
-      <SizableText size="$5" fontWeight="700">
-        תנועה חדשה
-      </SizableText>
-
+    <YStack gap="$3">
       <TypeToggle type={type} onChange={switchType} />
 
       <XStack gap="$2" flexWrap="wrap">
@@ -65,6 +62,6 @@ export default function TransactionForm({ onAdd }) {
       <Button theme="accent" disabled={!valid} opacity={valid ? 1 : 0.5} onPress={submit}>
         הוסף
       </Button>
-    </Card>
+    </YStack>
   )
 }
