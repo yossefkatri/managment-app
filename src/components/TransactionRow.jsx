@@ -2,10 +2,11 @@ import { Button, SizableText, XStack, YStack } from 'tamagui'
 import { money, today } from '../format.js'
 
 /**
- * One transaction in the month's list. An occurrence generated from a cyclic rule (`tx.cyclicId`)
- * can't be deleted on its own; its button opens the cyclic management page (`onManageCyclic`) instead.
+ * One transaction in the month's list. A one-time transaction can have its amount edited (`onEditAmount`)
+ * or be deleted. An occurrence generated from a cyclic rule (`tx.cyclicId`) can't be changed on its own;
+ * its button opens the cyclic management page (`onManageCyclic`) instead.
  */
-export default function TransactionRow({ tx, onDelete, onManageCyclic }) {
+export default function TransactionRow({ tx, onEditAmount, onDelete, onManageCyclic }) {
   const isIncome = tx.type === 'income'
   const isCyclic = Boolean(tx.cyclicId)
   const upcoming = isCyclic && tx.date > today()
@@ -40,9 +41,14 @@ export default function TransactionRow({ tx, onDelete, onManageCyclic }) {
           ⚙
         </Button>
       ) : (
-        <Button size="sm" variant="outlined" onPress={() => onDelete(tx.id)} aria-label="מחק">
-          ✕
-        </Button>
+        <XStack gap="$2">
+          <Button size="sm" variant="outlined" onPress={() => onEditAmount(tx.id)} aria-label="ערוך סכום">
+            ✎
+          </Button>
+          <Button size="sm" variant="outlined" onPress={() => onDelete(tx.id)} aria-label="מחק">
+            ✕
+          </Button>
+        </XStack>
       )}
     </XStack>
   )

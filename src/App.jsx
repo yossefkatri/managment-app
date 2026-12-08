@@ -83,6 +83,9 @@ export default function App() {
 
   const addTx = (tx) => setTransactions((prev) => [...prev, tx])
   const deleteTx = (id) => setTransactions((prev) => prev.filter((t) => t.id !== id))
+  // Only the amount of a one-time transaction can be edited
+  const updateTxAmount = (id, amount) =>
+    setTransactions((prev) => prev.map((t) => (t.id === id ? { ...t, amount } : t)))
   const addCyclic = (rule) => setCyclic((prev) => [...prev, rule])
   const updateCyclic = (rule) => setCyclic((prev) => prev.map((r) => (r.id === rule.id ? rule : r)))
   const deleteCyclic = (id) => setCyclic((prev) => prev.filter((r) => r.id !== id))
@@ -103,6 +106,7 @@ export default function App() {
         month={month}
         onMonthChange={setMonth}
         onAdd={addTx}
+        onUpdateAmount={updateTxAmount}
         onDelete={deleteTx}
         onManageCyclic={() => navigate('cyclic')}
       />

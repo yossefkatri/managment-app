@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Button, Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
 import TrendChart from '../TrendChart.jsx'
+import AmountEditForm from '../components/AmountEditForm.jsx'
 import Popup from '../components/Popup.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
@@ -8,7 +9,8 @@ import TransactionRow from '../components/TransactionRow.jsx'
 import { monthOf } from '../format.js'
 
 /**
- * The selected month: totals, the trend chart and the month's list. New transactions are added in a popup.
+ * The selected month: totals, the trend chart and the month's list. Adding a transaction and editing a
+ * one-time transaction's amount open in a popup.
  * `transactions` already includes the occurrences generated from the cyclic rules.
  */
 export default function DashboardPage({
@@ -16,11 +18,13 @@ export default function DashboardPage({
   month,
   onMonthChange,
   onAdd,
+  onUpdateAmount,
   onDelete,
   onManageCyclic,
 }) {
-  const [adding, setAdding] = useState(false)
-  const closePopup = useCallback(() => setAdding(false), [])
+  // The open popup: null | { kind: 'add' } | { kind: 'amount', id }
+  const [popup, setPopup] = useState(null)
+  const closePopup = useCallback(() => setPopup(null), [])
   const monthTx = useMemo(
     () =>
       transactions
@@ -32,6 +36,7 @@ export default function DashboardPage({
   const income = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const expense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const balance = income - expense
+  const editingTx = popup?.kind === 'amount' ? transactions.find((t) => t.id === popup.id) : null
 
   return (
     <YStack gap="$4">
@@ -46,7 +51,7 @@ export default function DashboardPage({
             onChangeText={(value) => value && onMonthChange(value)}
             aria-label="חודש"
           />
-          <Button theme="accent" onPress={() => setAdding(true)}>
+          <Button theme="accent" onPress={() => setPopup({ kind: 'add' })}>
             + תנועה חדשה
           </Button>
         </XStack>
@@ -75,17 +80,34 @@ export default function DashboardPage({
           monthTx.map((tx, i) => (
             <YStack key={tx.id}>
               {i > 0 && <Separator />}
-              <TransactionRow tx={tx} onDelete={onDelete} onManageCyclic={onManageCyclic} />
+              <TransactionRow
+                tx={tx}
+                onEditAmount={(id) => setPopup({ kind: 'amount', id })}
+                onDelete={onDelete}
+                onManageCyclic={onManageCyclic}
+              />
             </YStack>
           ))
         )}
       </Card>
 
-      {adding && (
+      {popup?.kind === 'add' && (
         <Popup title="תנועה חדשה" onClose={closePopup}>
           <TransactionForm
             onAdd={(tx) => {
               onAdd(tx)
+              closePopup()
+            }}
+          />
+        </Popup>
+      )}
+      {editingTx && (
+        <Popup title="עריכת סכום" onClose={closePopup}>
+          <AmountEditForm
+            key={editingTx.id}
+            tx={editingTx}
+            onSave={(amount) => {
+              onUpdateAmount(editingTx.id, amount)
               closePopup()
             }}
           />
