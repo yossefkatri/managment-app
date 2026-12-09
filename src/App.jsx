@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, H1, ScrollView, XStack, YStack, useMedia } from 'tamagui'
 import LoginScreen from './components/LoginScreen.jsx'
 import Sidebar from './components/Sidebar.jsx'
+import { cleanCustomCategories } from './categories.js'
 import { expandCyclic, firstCyclicMonth } from './cyclic.js'
 import { monthOf, today } from './format.js'
 import CyclicPage from './pages/CyclicPage.jsx'
@@ -13,6 +14,8 @@ import useCloudSync from './useCloudSync.js'
 const STORAGE_KEY = 'budget-tracker:transactions'
 // Only the cyclic rules are stored; their monthly occurrences are generated when displayed
 const CYCLIC_STORAGE_KEY = 'budget-tracker:cyclic'
+// The user's own categories ([{ type, name }]), added to the built-in CATEGORIES
+const CATEGORIES_STORAGE_KEY = 'budget-tracker:custom-categories'
 
 /** Reads a JSON array from localStorage; [] when missing, unreadable or storage is blocked. */
 function loadList(key) {
@@ -24,11 +27,12 @@ function loadList(key) {
   }
 }
 
-/** This device's copy of the data: { transactions, cyclic }. */
+/** This device's copy of the data: { transactions, cyclic, customCategories }. */
 function loadData() {
   return {
     transactions: loadList(STORAGE_KEY),
     cyclic: loadList(CYCLIC_STORAGE_KEY),
+    customCategories: cleanCustomCategories(loadList(CATEGORIES_STORAGE_KEY)),
   }
 }
 
@@ -66,6 +70,7 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data.transactions))
     localStorage.setItem(CYCLIC_STORAGE_KEY, JSON.stringify(data.cyclic))
+    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data.customCategories))
   }, [data])
 
   // Follow the browser's back/forward buttons
