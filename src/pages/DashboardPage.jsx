@@ -1,13 +1,16 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Button, Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
 import TrendChart from '../TrendChart.jsx'
+import AmountEditForm from '../components/AmountEditForm.jsx'
+import Popup from '../components/Popup.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
-import { monthOf, today } from '../format.js'
+import { monthOf } from '../format.js'
 
 /**
- * The selected month: totals, the trend chart, a form for a new transaction, and the month's list.
+ * The selected month: totals, the trend chart and the month's list. Adding a transaction and editing a
+ * one-time transaction's amount open in a popup.
  * `transactions` already includes the occurrences generated from the cyclic rules.
  */
 export default function DashboardPage({
@@ -15,11 +18,13 @@ export default function DashboardPage({
   month,
   onMonthChange,
   onAdd,
+  onUpdateAmount,
   onDelete,
   onManageCyclic,
-  hasDemo,
-  onToggleDemo,
 }) {
+  // The open popup: null | { kind: 'add' } | { kind: 'amount', id }
+  const [popup, setPopup] = useState(null)
+  const closePopup = useCallback(() => setPopup(null), [])
   const monthTx = useMemo(
     () =>
       transactions
@@ -31,12 +36,25 @@ export default function DashboardPage({
   const income = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const expense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const balance = income - expense
+  const editingTx = popup?.kind === 'amount' ? transactions.find((t) => t.id === popup.id) : null
 
   return (
     <YStack gap="$4">
       <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="$3">
         <H2 size="$8">לוח בקרה</H2>
-        <Input width={170} type="month" value={month} onChangeText={onMonthChange} aria-label="חודש" />
+        <XStack gap="$2" alignItems="center" flexWrap="wrap">
+          {/* Clearing the field would leave no month to center the chart on, so an empty value is ignored */}
+          <Input
+            width={170}
+            type="month"
+            value={month}
+            onChangeText={(value) => value && onMonthChange(value)}
+            aria-label="חודש"
+          />
+          <Button theme="accent" onPress={() => setPopup({ kind: 'add' })}>
+            + תנועה חדשה
+          </Button>
+        </XStack>
       </XStack>
 
       <XStack gap="$3" flexWrap="wrap">
@@ -46,23 +64,11 @@ export default function DashboardPage({
       </XStack>
 
       <Card padding="$4" gap="$3" borderWidth={1} borderColor="$border-color">
-        <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="$2">
-          <SizableText size="$5" fontWeight="700">
-            מגמה חודשית
-          </SizableText>
-          <Button size="sm" variant="outlined" onPress={onToggleDemo}>
-            {hasDemo ? 'הסר נתוני דמה' : 'טען נתוני דמה'}
-          </Button>
-        </XStack>
-        <TrendChart
-          transactions={transactions}
-          currentMonth={monthOf(today())}
-          selectedMonth={month}
-          onSelectMonth={onMonthChange}
-        />
+        <SizableText size="$5" fontWeight="700">
+          מגמה חודשית
+        </SizableText>
+        <TrendChart transactions={transactions} selectedMonth={month} onSelectMonth={onMonthChange} />
       </Card>
-
-      <TransactionForm onAdd={onAdd} />
 
       <Card padding="$4" borderWidth={1} borderColor="$border-color">
         <SizableText size="$5" fontWeight="700" marginBottom="$2">
@@ -74,11 +80,39 @@ export default function DashboardPage({
           monthTx.map((tx, i) => (
             <YStack key={tx.id}>
               {i > 0 && <Separator />}
-              <TransactionRow tx={tx} onDelete={onDelete} onManageCyclic={onManageCyclic} />
+              <TransactionRow
+                tx={tx}
+                onEditAmount={(id) => setPopup({ kind: 'amount', id })}
+                onDelete={onDelete}
+                onManageCyclic={onManageCyclic}
+              />
             </YStack>
           ))
         )}
       </Card>
+
+      {popup?.kind === 'add' && (
+        <Popup title="תנועה חדשה" onClose={closePopup}>
+          <TransactionForm
+            onAdd={(tx) => {
+              onAdd(tx)
+              closePopup()
+            }}
+          />
+        </Popup>
+      )}
+      {editingTx && (
+        <Popup title="עריכת סכום" onClose={closePopup}>
+          <AmountEditForm
+            key={editingTx.id}
+            tx={editingTx}
+            onSave={(amount) => {
+              onUpdateAmount(editingTx.id, amount)
+              closePopup()
+            }}
+          />
+        </Popup>
+      )}
     </YStack>
   )
 }

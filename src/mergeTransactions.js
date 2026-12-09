@@ -9,7 +9,7 @@ export function mergeTransactions(cloud, local) {
   const keys = new Set(cloud.map(entityKey))
   const added = []
   for (const t of local) {
-    if (t.demo || ids.has(t.id) || keys.has(entityKey(t))) continue
+    if (ids.has(t.id) || keys.has(entityKey(t))) continue
     added.push(t)
     ids.add(t.id)
     keys.add(entityKey(t))

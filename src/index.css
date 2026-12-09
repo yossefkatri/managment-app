@@ -78,7 +78,9 @@ body,
   position: absolute;
   top: 8px;
   pointer-events: none;
-  min-width: 190px;
+  min-width: 160px;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--viz-surface);
@@ -87,9 +89,44 @@ body,
   font-size: 13px;
   color: var(--viz-text-strong);
 }
+.viz-tooltip-pinned {
+  pointer-events: auto;
+  z-index: 2;
+}
+.viz-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
 .viz-tooltip-title {
   font-weight: 700;
-  margin-bottom: 6px;
+}
+.viz-tooltip-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px -6px 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--viz-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+.viz-tooltip-go {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 8px;
+  border: none;
+  border-radius: 6px;
+  background: var(--viz-balance);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 .viz-tooltip-row {
   display: flex;
@@ -119,4 +156,12 @@ body,
 .viz-empty {
   color: var(--viz-text, #888);
   margin: 0;
+}
+@media (max-width: 520px) {
+  .viz-tick {
+    font-size: 11px;
+  }
+  .viz-legend {
+    gap: 10px;
+  }
 }
