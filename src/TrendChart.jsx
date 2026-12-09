@@ -1,11 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { buildTrendWindow } from './trendSeries.js'
 
-const W = 680
-const H = 280
-const M = { top: 16, right: 20, bottom: 32, left: 64 }
-const PW = W - M.left - M.right
-const PH = H - M.top - M.bottom
+/** Below this width (px) the chart uses the compact layout (phones). */
+const NARROW = 520
+
+/** Chart size and margins for a plot `width` px wide. The SVG is drawn 1:1 in px so text keeps its real size. */
+function layout(width) {
+  const narrow = width < NARROW
+  const W = width
+  const H = narrow ? 240 : 280
+  const M = narrow ? { top: 12, right: 24, bottom: 28, left: 44 } : { top: 16, right: 20, bottom: 32, left: 64 }
+  return { W, H, M, PW: W - M.left - M.right, PH: H - M.top - M.bottom }
+}
 
 const SERIES = [
   { key: 'income', label: 'הכנסות', color: 'var(--viz-income)' },
@@ -32,19 +38,56 @@ function niceTicks(min, max, count = 5) {
   return ticks
 }
 
+/** Width in px of the element behind `ref`, kept up to date as it resizes. */
+function useWidth(ref, fallback) {
+  const [width, setWidth] = useState(fallback)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const update = () => {
+      const w = Math.round(el.getBoundingClientRect().width)
+      if (w > 0) setWidth(w)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref])
+  return width
+}
+
 /**
  * Income, expense and cumulative balance for the selected month and the 2 months on each side of it.
- * Clicking a month selects it (`onSelectMonth`), which re-centers the window on it.
+ * Hovering (mouse) shows a month's details. Clicking or tapping a month pins its details box, which has a
+ * button to select that month (`onSelectMonth`); only that button re-centers the window.
  */
 export default function TrendChart({ transactions, selectedMonth, onSelectMonth }) {
   const points = useMemo(() => buildTrendWindow(transactions, selectedMonth), [transactions, selectedMonth])
   const [hover, setHover] = useState(null)
+  const [pinnedMonth, setPinnedMonth] = useState(null)
+  const plotRef = useRef(null)
   const svgRef = useRef(null)
+  const width = useWidth(plotRef, 680)
+
+  // Pinned by month, not index, so it stays correct when the window moves (and drops out when it leaves it).
+  const pinnedIndex = points.findIndex((p) => p.month === pinnedMonth)
+  const pinned = pinnedIndex === -1 ? null : pinnedIndex
+
+  // Close the pinned box on a tap anywhere outside the chart.
+  useEffect(() => {
+    if (pinned == null) return undefined
+    const onDown = (e) => {
+      if (!plotRef.current?.contains(e.target)) setPinnedMonth(null)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [pinned])
 
   if (transactions.length === 0) {
     return <p className="viz-empty">אין עדיין נתונים להצגה בגרף.</p>
   }
 
+  const { W, H, M, PW, PH } = layout(width)
   const values = points.flatMap((p) => [p.income, p.expense, p.balance])
   const ticks = niceTicks(Math.min(0, ...values), Math.max(0, ...values))
   const yMin = ticks[0]
@@ -62,8 +105,15 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
     return Math.max(0, Math.min(points.length - 1, i))
   }
 
-  const hp = hover != null ? points[hover] : null
-  const tooltipLeft = hp ? (x(hover) / W) * 100 : 0
+  const active = pinned ?? hover
+  const hp = active != null ? points[active] : null
+  const tooltipLeft = hp ? (x(active) / W) * 100 : 0
+
+  const goToMonth = () => {
+    setPinnedMonth(null)
+    setHover(null)
+    onSelectMonth?.(pinnedMonth)
+  }
 
   return (
     <div className="viz-root">
@@ -82,17 +132,20 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
         ))}
       </div>
 
-      <div className="viz-plot" dir="ltr">
+      <div className="viz-plot" dir="ltr" ref={plotRef}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           width="100%"
           role="img"
           aria-label="גרף הכנסות, הוצאות ויתרה מצטברת לפי חודש"
-          onMouseMove={(e) => setHover(indexFromEvent(e))}
-          onMouseLeave={() => setHover(null)}
-          onClick={(e) => onSelectMonth?.(points[indexFromEvent(e)].month)}
-          style={{ cursor: onSelectMonth ? 'pointer' : 'default', display: 'block', touchAction: 'pan-y' }}
+          onPointerMove={(e) => { if (e.pointerType === 'mouse') setHover(indexFromEvent(e)) }}
+          onPointerLeave={() => setHover(null)}
+          onClick={(e) => {
+            const month = points[indexFromEvent(e)].month
+            setPinnedMonth((current) => (current === month ? null : month))
+          }}
+          style={{ cursor: 'pointer', display: 'block', touchAction: 'pan-y' }}
         >
           {/* grid + y axis */}
           {ticks.map((t) => (
@@ -101,7 +154,7 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
                 x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)}
                 className={t === 0 ? 'viz-zero' : 'viz-grid'}
               />
-              <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="viz-tick">
+              <text x={M.left - 6} y={y(t)} dy="0.32em" textAnchor="end" className="viz-tick">
                 {compact.format(t)}
               </text>
             </g>
@@ -118,7 +171,7 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
           ))}
 
           {/* crosshair */}
-          {hp && <line x1={x(hover)} x2={x(hover)} y1={M.top} y2={M.top + PH} className="viz-crosshair" />}
+          {hp && <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + PH} className="viz-crosshair" />}
 
           {/* lines */}
           {SERIES.map((s) => (
@@ -129,12 +182,12 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
             />
           ))}
 
-          {/* markers (bigger on hover) */}
+          {/* markers (bigger on the active month) */}
           {SERIES.map((s) =>
             points.map((p, i) => (
               <circle
                 key={`${s.key}-${p.month}`} cx={x(i)} cy={y(p[s.key])}
-                r={hover === i ? 5.5 : 3.5} fill={s.color} className="viz-marker"
+                r={active === i ? 5.5 : 3.5} fill={s.color} className="viz-marker"
               />
             )),
           )}
@@ -142,14 +195,21 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
 
         {hp && (
           <div
-            className="viz-tooltip"
+            className={pinned != null ? 'viz-tooltip viz-tooltip-pinned' : 'viz-tooltip'}
             dir="rtl"
             style={{
               left: `${tooltipLeft}%`,
-              transform: `translateX(${tooltipLeft > 60 ? '-105%' : '5%'})`,
+              transform: `translateX(${tooltipLeft > 50 ? '-100%' : '0'})`,
             }}
           >
-            <div className="viz-tooltip-title">{monthLong.format(toDate(hp.month))}</div>
+            <div className="viz-tooltip-head">
+              <div className="viz-tooltip-title">{monthLong.format(toDate(hp.month))}</div>
+              {pinned != null && (
+                <button type="button" className="viz-tooltip-close" aria-label="סגור" onClick={() => setPinnedMonth(null)}>
+                  ✕
+                </button>
+              )}
+            </div>
             {SERIES.map((s) => (
               <div key={s.key} className="viz-tooltip-row">
                 <span className="viz-swatch" style={{ background: s.color }} />
@@ -161,6 +221,11 @@ export default function TrendChart({ transactions, selectedMonth, onSelectMonth 
               <span className="viz-tooltip-label">נטו בחודש</span>
               <span className="viz-tooltip-value">{money.format(hp.income - hp.expense)}</span>
             </div>
+            {pinned != null && onSelectMonth && hp.month !== selectedMonth && (
+              <button type="button" className="viz-tooltip-go" onClick={goToMonth}>
+                עבור לחודש הזה
+              </button>
+            )}
           </div>
         )}
       </div>
