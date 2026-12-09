@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Button, Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
+import CategoryPie from '../CategoryPie.jsx'
 import TrendChart from '../TrendChart.jsx'
 import AmountEditForm from '../components/AmountEditForm.jsx'
 import Popup from '../components/Popup.jsx'
@@ -9,7 +10,7 @@ import TransactionRow from '../components/TransactionRow.jsx'
 import { monthOf } from '../format.js'
 
 /**
- * The selected month: totals, the trend chart and the month's list. Adding a transaction and editing a
+ * The selected month: totals, the trend chart, the month's expenses by category and the month's list. Adding a transaction and editing a
  * one-time transaction's amount open in a popup.
  * `transactions` already includes the occurrences generated from the cyclic rules.
  * `categories` (custom categories and their actions) is passed on to the form's category picker.
@@ -70,6 +71,13 @@ export default function DashboardPage({
           מגמה חודשית
         </SizableText>
         <TrendChart transactions={transactions} selectedMonth={month} onSelectMonth={onMonthChange} />
+      </Card>
+
+      <Card padding="$4" gap="$3" borderWidth={1} borderColor="$border-color">
+        <SizableText size="$5" fontWeight="700">
+          הוצאות לפי קטגוריה
+        </SizableText>
+        <CategoryPie transactions={monthTx} />
       </Card>
 
       <Card padding="$4" borderWidth={1} borderColor="$border-color">
