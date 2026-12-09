@@ -5,9 +5,9 @@ import { CategoryPicker, TypeToggle } from './FormParts.jsx'
 
 /**
  * New one-time transaction form, shown inside a Popup (which supplies the title).
- * Cyclic transactions are added on the cyclic page.
+ * Cyclic transactions are added on the cyclic page. `categories` feeds the category picker.
  */
-export default function TransactionForm({ onAdd }) {
+export default function TransactionForm({ categories, onAdd }) {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
@@ -57,7 +57,7 @@ export default function TransactionForm({ onAdd }) {
         onSubmitEditing={submit}
       />
 
-      <CategoryPicker type={type} category={category} onChange={setCategory} />
+      <CategoryPicker type={type} category={category} onChange={setCategory} categories={categories} />
 
       <Button theme="accent" disabled={!valid} opacity={valid ? 1 : 0.5} onPress={submit}>
         הוסף

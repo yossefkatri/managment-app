@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, H1, ScrollView, XStack, YStack, useMedia } from 'tamagui'
 import LoginScreen from './components/LoginScreen.jsx'
 import Sidebar from './components/Sidebar.jsx'
-import { cleanCustomCategories } from './categories.js'
+import {
+  categoryUsage,
+  cleanCustomCategories,
+  withCategoryAdded,
+  withCategoryDeleted,
+  withCategoryRenamed,
+} from './categories.js'
 import { expandCyclic, firstCyclicMonth } from './cyclic.js'
 import { monthOf, today } from './format.js'
 import CyclicPage from './pages/CyclicPage.jsx'
@@ -94,6 +100,15 @@ export default function App() {
   const addCyclic = (rule) => setCyclic((prev) => [...prev, rule])
   const updateCyclic = (rule) => setCyclic((prev) => prev.map((r) => (r.id === rule.id ? rule : r)))
   const deleteCyclic = (id) => setCyclic((prev) => prev.filter((r) => r.id !== id))
+  // Custom categories, managed from the forms' category picker. Renaming or deleting one also updates
+  // the transactions and cyclic rules that use it.
+  const categories = {
+    custom: data.customCategories,
+    usage: (type, name) => categoryUsage(data, type, name),
+    add: (type, name) => setData((prev) => withCategoryAdded(prev, type, name)),
+    rename: (type, from, to) => setData((prev) => withCategoryRenamed(prev, type, from, to)),
+    remove: (type, name) => setData((prev) => withCategoryDeleted(prev, type, name)),
+  }
 
   const sync = useCloudSync(data, setData)
   if (sync.status === 'signed-out' || (sync.status === 'connecting' && !sync.user)) {
@@ -104,12 +119,19 @@ export default function App() {
     page === 'profile' ? (
       <ProfilePage sync={sync} transactionCount={transactions.length} cyclicCount={cyclic.length} />
     ) : page === 'cyclic' ? (
-      <CyclicPage rules={cyclic} onAdd={addCyclic} onUpdate={updateCyclic} onDelete={deleteCyclic} />
+      <CyclicPage
+        rules={cyclic}
+        categories={categories}
+        onAdd={addCyclic}
+        onUpdate={updateCyclic}
+        onDelete={deleteCyclic}
+      />
     ) : (
       <DashboardPage
         transactions={displayedTransactions}
         month={month}
         onMonthChange={setMonth}
+        categories={categories}
         onAdd={addTx}
         onUpdateAmount={updateTxAmount}
         onDelete={deleteTx}
