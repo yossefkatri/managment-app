@@ -22,8 +22,10 @@ export default defineConfig(({ command, isPreview }) => ({
         lang: 'he',
         dir: 'rtl',
         display: 'standalone',
-        theme_color: '#1baf7a',
-        background_color: '#ffffff',
+        // Dark page background, so the bars and launch screen blend in; index.html switches
+        // the bars to the light background when the phone is in light mode
+        theme_color: '#1c1b1e',
+        background_color: '#1c1b1e',
         start_url: './',
         scope: './',
         icons: [
