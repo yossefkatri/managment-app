@@ -11,6 +11,7 @@ export const REST_LABEL = 'שאר הקטגוריות'
  * Slices are sorted from the largest amount down (ties by name) and `share` is a fraction of `total` (0..1).
  * When there are more than `maxSlices` categories, the smallest ones are combined into one slice
  * labelled REST_LABEL (with `rest: true`), so the chart stays readable. Incomes are ignored.
+ * Every slice has `categories`, the category names it covers: its own name, or the combined ones for the rest slice.
  */
 export function buildCategoryBreakdown(transactions, maxSlices = MAX_SLICES) {
   const sums = new Map()
@@ -26,8 +27,16 @@ export function buildCategoryBreakdown(transactions, maxSlices = MAX_SLICES) {
     const rest = slices.slice(maxSlices - 1)
     slices = [
       ...slices.slice(0, maxSlices - 1),
-      { category: REST_LABEL, amount: rest.reduce((sum, s) => sum + s.amount, 0), rest: true },
+      {
+        category: REST_LABEL,
+        amount: rest.reduce((sum, s) => sum + s.amount, 0),
+        rest: true,
+        categories: rest.map((s) => s.category),
+      },
     ]
   }
-  return { total, slices: slices.map((s) => ({ ...s, share: total ? s.amount / total : 0 })) }
+  return {
+    total,
+    slices: slices.map((s) => ({ categories: [s.category], ...s, share: total ? s.amount / total : 0 })),
+  }
 }

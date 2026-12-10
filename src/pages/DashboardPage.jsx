@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Button, Card, H2, Input, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
 import CategoryPie from '../CategoryPie.jsx'
+import { buildCategoryBreakdown } from '../categorySeries.js'
 import TrendChart from '../TrendChart.jsx'
 import AmountEditForm from '../components/AmountEditForm.jsx'
 import Popup from '../components/Popup.jsx'
@@ -11,7 +12,7 @@ import { monthOf } from '../format.js'
 
 /**
  * The selected month: totals, the trend chart, the month's expenses by category and the month's list. Adding a transaction and editing a
- * one-time transaction's amount open in a popup.
+ * one-time transaction's amount open in a popup. Tapping a pie slice shows only that category's expenses in the list.
  * `transactions` already includes the occurrences generated from the cyclic rules.
  * `categories` (the category list and its actions) is passed on to the form's category picker.
  */
@@ -36,6 +37,21 @@ export default function DashboardPage({
     [transactions, month],
   )
 
+  // The pie slice tapped (its category label), or null for the whole list. Only a slice that exists this
+  // month counts, so changing month or deleting the category's last expense shows everything again.
+  const [pieCategory, setPieCategory] = useState(null)
+  const selectedSlice = useMemo(
+    () => buildCategoryBreakdown(monthTx).slices.find((s) => s.category === pieCategory) ?? null,
+    [monthTx, pieCategory],
+  )
+  const listTx = selectedSlice
+    ? monthTx.filter((t) => t.type === 'expense' && selectedSlice.categories.includes(t.category))
+    : monthTx
+  const changeMonth = (value) => {
+    setPieCategory(null)
+    onMonthChange(value)
+  }
+
   const income = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const expense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const balance = income - expense
@@ -51,7 +67,7 @@ export default function DashboardPage({
             width={170}
             type="month"
             value={month}
-            onChangeText={(value) => value && onMonthChange(value)}
+            onChangeText={(value) => value && changeMonth(value)}
             aria-label="חודש"
           />
           <Button theme="accent" onPress={() => setPopup({ kind: 'add' })}>
@@ -70,24 +86,31 @@ export default function DashboardPage({
         <SizableText size="$5" fontWeight="700">
           מגמה חודשית
         </SizableText>
-        <TrendChart transactions={transactions} selectedMonth={month} onSelectMonth={onMonthChange} />
+        <TrendChart transactions={transactions} selectedMonth={month} onSelectMonth={changeMonth} />
       </Card>
 
       <Card padding="$4" gap="$3" borderWidth={1} borderColor="$border-color">
         <SizableText size="$5" fontWeight="700">
           הוצאות לפי קטגוריה
         </SizableText>
-        <CategoryPie transactions={monthTx} />
+        <CategoryPie transactions={monthTx} selected={selectedSlice?.category ?? null} onSelect={setPieCategory} />
       </Card>
 
       <Card padding="$4" borderWidth={1} borderColor="$border-color">
-        <SizableText size="$5" fontWeight="700" marginBottom="$2">
-          תנועות החודש
-        </SizableText>
-        {monthTx.length === 0 ? (
+        <XStack justifyContent="space-between" alignItems="center" gap="$2" flexWrap="wrap" marginBottom="$2">
+          <SizableText size="$5" fontWeight="700">
+            {selectedSlice ? `תנועות החודש – ${selectedSlice.category}` : 'תנועות החודש'}
+          </SizableText>
+          {selectedSlice && (
+            <Button size="sm" variant="outlined" onPress={() => setPieCategory(null)}>
+              הצג את כל התנועות
+            </Button>
+          )}
+        </XStack>
+        {listTx.length === 0 ? (
           <Paragraph color="$color-10">אין עדיין תנועות בחודש הזה.</Paragraph>
         ) : (
-          monthTx.map((tx, i) => (
+          listTx.map((tx, i) => (
             <YStack key={tx.id}>
               {i > 0 && <Separator />}
               <TransactionRow

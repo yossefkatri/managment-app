@@ -17,13 +17,14 @@ const percent = new Intl.NumberFormat('he-IL', { style: 'percent', maximumFracti
 
 /**
  * Donut chart of the expenses in `transactions` (the selected month's list) by category, with a legend of
- * each category's amount and share. Hovering or tapping a slice or a legend row highlights it and shows its
- * details in the middle of the donut; tapping it again goes back to the month's total.
+ * each category's amount and share. Hovering a slice or a legend row highlights it and shows its details in the
+ * middle of the donut. Tapping one selects it (`selected`, a slice's category label, reported through
+ * `onSelect`); tapping it again clears the selection (null) and goes back to the month's total.
  */
-export default function CategoryPie({ transactions }) {
+export default function CategoryPie({ transactions, selected, onSelect }) {
   const { total, slices } = buildCategoryBreakdown(transactions)
   const [hovered, setHovered] = useState(null)
-  const [pinned, setPinned] = useState(null)
+  const pinned = slices.some((s) => s.category === selected) ? selected : null
 
   if (slices.length === 0) {
     return <p className="viz-empty">אין הוצאות בחודש הזה.</p>
@@ -31,7 +32,7 @@ export default function CategoryPie({ transactions }) {
 
   const activeName = hovered ?? pinned
   const active = slices.find((s) => s.category === activeName) ?? null
-  const togglePinned = (category) => setPinned((current) => (current === category ? null : category))
+  const togglePinned = (category) => onSelect(pinned === category ? null : category)
   const hoverProps = (category) => ({
     onPointerEnter: (e) => e.pointerType === 'mouse' && setHovered(category),
     onPointerLeave: () => setHovered(null),
