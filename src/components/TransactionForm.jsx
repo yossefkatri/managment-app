@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Input, XStack, YStack } from 'tamagui'
-import { CATEGORIES, amountText, today } from '../format.js'
+import { amountText, today } from '../format.js'
+import { categoryNames } from '../categories.js'
 import { CategoryPicker, TypeToggle } from './FormParts.jsx'
 
 /**
@@ -11,7 +12,7 @@ export default function TransactionForm({ categories, onAdd }) {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
-  const [category, setCategory] = useState(CATEGORIES.expense[0])
+  const [category, setCategory] = useState(categoryNames('expense', categories.list)[0])
   const [date, setDate] = useState(today())
 
   const value = Number(amount)
@@ -19,7 +20,7 @@ export default function TransactionForm({ categories, onAdd }) {
 
   const switchType = (next) => {
     setType(next)
-    setCategory(CATEGORIES[next][0])
+    setCategory(categoryNames(next, categories.list)[0])
   }
 
   const submit = () => {

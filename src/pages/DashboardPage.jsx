@@ -13,7 +13,7 @@ import { monthOf } from '../format.js'
  * The selected month: totals, the trend chart, the month's expenses by category and the month's list. Adding a transaction and editing a
  * one-time transaction's amount open in a popup.
  * `transactions` already includes the occurrences generated from the cyclic rules.
- * `categories` (custom categories and their actions) is passed on to the form's category picker.
+ * `categories` (the category list and its actions) is passed on to the form's category picker.
  */
 export default function DashboardPage({
   transactions,

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Card, Input, Paragraph, SizableText, XStack, YStack } from 'tamagui'
-import { FALLBACK_CATEGORY, categoryNameError, categoryNames, isCustomCategory } from '../categories.js'
+import { FALLBACK_CATEGORY, categoryNameError, categoryNames, isEditableCategory } from '../categories.js'
 
 /** Expense / income switch. */
 export function TypeToggle({ type, onChange }) {
@@ -30,13 +30,13 @@ export function TypeToggle({ type, onChange }) {
 const usageText = (count) => (count === 1 ? 'תנועה אחת' : `${count} תנועות`)
 
 /**
- * Adds a new category or renames an existing custom one (`currentName`). Validates the name as it is typed
+ * Adds a new category or renames an existing one (`currentName`). Validates the name as it is typed
  * (no empty names, no duplicates within the type). In rename mode it also offers deleting the category.
  */
 function CategoryNameForm({ type, categories, currentName, onDone, onAskDelete }) {
   const [name, setName] = useState(currentName ?? '')
   const [tried, setTried] = useState(false)
-  const error = categoryNameError(type, name, categories.custom, currentName)
+  const error = categoryNameError(type, name, categories.list, currentName)
   // An empty name is only flagged after a save attempt, so the empty field doesn't start out red
   const visibleError = error && (tried || name.trim() !== '') ? error : null
   const usage = currentName ? categories.usage(type, currentName) : 0
@@ -90,7 +90,7 @@ function CategoryNameForm({ type, categories, currentName, onDone, onAskDelete }
   )
 }
 
-/** Asks before deleting a custom category; its transactions and cyclic rules move to 'אחר'. */
+/** Asks before deleting a category; its transactions and cyclic rules move to 'אחר'. */
 function DeleteCategoryConfirm({ type, name, categories, onDeleted, onCancel }) {
   const usage = categories.usage(type, name)
   return (
@@ -121,10 +121,10 @@ function DeleteCategoryConfirm({ type, name, categories, onDeleted, onCancel }) 
 }
 
 /**
- * One button per category of the given type: the built-in ones and the user's custom ones.
- * "+ קטגוריה חדשה" adds a custom category to this type (and selects it). Custom categories have a ✎ button to
- * rename or delete them; built-in categories can't be changed.
- * `categories` is { custom, usage(type, name), add(type, name), rename(type, from, to), remove(type, name) }.
+ * One button per category of the given type, built-in and added ones alike.
+ * "+ קטגוריה חדשה" adds a category to this type (and selects it). Every category except the fallback ('אחר') has
+ * a ✎ button to rename or delete it.
+ * `categories` is { list, usage(type, name), add(type, name), rename(type, from, to), remove(type, name) }.
  */
 export function CategoryPicker({ type, category, onChange, categories }) {
   // The open editor: null | { kind: 'add' | 'edit' | 'delete', type, name? }.
@@ -136,7 +136,7 @@ export function CategoryPicker({ type, category, onChange, categories }) {
   return (
     <YStack gap="$2">
       <XStack gap="$2" flexWrap="wrap" alignItems="center">
-        {categoryNames(type, categories.custom).map((name) => {
+        {categoryNames(type, categories.list).map((name) => {
           const selected = name === category
           const chip = (
             <Button
@@ -149,7 +149,7 @@ export function CategoryPicker({ type, category, onChange, categories }) {
               {name}
             </Button>
           )
-          if (!isCustomCategory(type, name, categories.custom)) return chip
+          if (!isEditableCategory(name)) return chip
           return (
             <XStack key={name} gap="$1" alignItems="center">
               {chip}

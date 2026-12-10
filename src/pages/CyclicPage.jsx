@@ -190,7 +190,7 @@ function RuleList({ title, rules, emptyText, ...rowProps }) {
 /**
  * Manage the cyclic (fixed monthly) incomes and expenses.
  * Adding, editing and changing an amount open in a popup.
- * `categories` (custom categories and their actions) is passed on to the form's category picker.
+ * `categories` (the category list and its actions) is passed on to the form's category picker.
  */
 export default function CyclicPage({ rules, categories, onAdd, onUpdate, onDelete }) {
   // The open popup: null | { kind: 'add' } | { kind: 'edit' | 'amount', id }
