@@ -9,6 +9,35 @@ npm install
 npm run dev
 ```
 
+## פריסה והתקנה בטלפון
+
+האפליקציה מפורסמת בכתובת **https://yossefkatri.github.io/managment-app/**.
+
+- כל מיזוג ל-`main` בונה ומפרסם אותה מחדש אוטומטית ב-GitHub Pages (GitHub Actions, הקובץ `.github/workflows/deploy.yml`).
+  לפני הבנייה רץ גם `npm run lint`.
+- זו אפליקציית PWA: אפשר להתקין אותה במסך הבית, והיא נפתחת במסך מלא גם בלי רשת.
+  גרסה חדשה מתעדכנת לבד בפתיחה הבאה. הכניסה ל-Google והסנכרון ל-Drive תמיד עוברים ברשת ולא נשמרים במטמון.
+
+### התקנה בטלפון
+
+- **Android**: לפתוח את הכתובת ב-Chrome ← תפריט ⋮ ← "התקנת אפליקציה" (או "הוספה למסך הבית").
+- **iPhone**: לפתוח את הכתובת ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".
+
+באייפון לאפליקציה המותקנת יש אחסון נפרד מ-Safari, ולכן בפתיחה הראשונה היא ריקה –
+הנתונים מגיעים מ-Drive אחרי ההתחברות לחשבון Google.
+
+### הגדרה חד-פעמית
+
+1. ב-GitHub: **Settings ← Pages ← Source** לבחור **GitHub Actions**.
+2. ב-GitHub: **Settings ← Secrets and variables ← Actions ← Variables** להוסיף משתנה `VITE_GOOGLE_CLIENT_ID`
+   עם ה-Client ID. זה משתנה רגיל ולא סוד – ה-Client ID ממילא נמצא בקוד שנשלח לדפדפן.
+3. ב-Google Cloud Console: **Credentials ← OAuth client ← Authorized JavaScript origins** להוסיף
+   `https://yossefkatri.github.io` (רק ה-origin, בלי הנתיב), ולהשאיר גם את `http://localhost:5173`.
+4. מסך ההסכמה (OAuth consent screen) נשאר במצב **Testing**: כל מי שמשתמש באפליקציה צריך להופיע ב-**Test users**.
+
+האייקונים של האפליקציה (`public/pwa-*.png`, `public/maskable-icon-512x512.png`) נוצרים מ-`public/favicon.svg`
+בפקודה `npm run generate-pwa-assets` (ההגדרות ב-`pwa-assets.config.js`).
+
 ## מה יש באפליקציה
 
 - סרגל צד עם שלושה עמודים: **פרופיל**, **לוח בקרה** ו**תנועות קבועות** (בטלפון הוא נפתח מכפתור ☰)
@@ -72,4 +101,7 @@ npm run dev
 - `src/CategoryPie.jsx`, `src/categorySeries.js` — גרף העוגה של ההוצאות לפי קטגוריה וחישוב הנתונים שלו
 - `src/useCloudSync.js`, `src/google/` — סנכרון ל-Google Drive
 - `src/tamagui.config.js` — הגדרות Tamagui (ערכת עיצוב v6)
-- `vite.config.js` — מפנה את `react-native` ל-`react-native-web`, ש-Tamagui צריך בדפדפן
+- `vite.config.js` — מפנה את `react-native` ל-`react-native-web`, ש-Tamagui צריך בדפדפן, קובע את נתיב הבסיס
+  `/managment-app/` בבנייה, ומגדיר את ה-PWA (`vite-plugin-pwa`: ה-manifest וה-service worker)
+- `pwa-assets.config.js` — יצירת האייקונים של ה-PWA מ-`public/favicon.svg`
+- `.github/workflows/deploy.yml` — בנייה ופרסום ל-GitHub Pages בכל מיזוג ל-`main`
