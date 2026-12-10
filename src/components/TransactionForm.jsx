@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { Button, Input, XStack, YStack } from 'tamagui'
-import { CATEGORIES, amountText, today } from '../format.js'
+import { amountText, today } from '../format.js'
+import { categoryNames } from '../categories.js'
 import { CategoryPicker, TypeToggle } from './FormParts.jsx'
 
 /**
  * New one-time transaction form, shown inside a Popup (which supplies the title).
- * Cyclic transactions are added on the cyclic page.
+ * Cyclic transactions are added on the cyclic page. `categories` feeds the category picker.
  */
-export default function TransactionForm({ onAdd }) {
+export default function TransactionForm({ categories, onAdd }) {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
-  const [category, setCategory] = useState(CATEGORIES.expense[0])
+  const [category, setCategory] = useState(categoryNames('expense', categories.list)[0])
   const [date, setDate] = useState(today())
 
   const value = Number(amount)
@@ -19,7 +20,7 @@ export default function TransactionForm({ onAdd }) {
 
   const switchType = (next) => {
     setType(next)
-    setCategory(CATEGORIES[next][0])
+    setCategory(categoryNames(next, categories.list)[0])
   }
 
   const submit = () => {
@@ -57,7 +58,7 @@ export default function TransactionForm({ onAdd }) {
         onSubmitEditing={submit}
       />
 
-      <CategoryPicker type={type} category={category} onChange={setCategory} />
+      <CategoryPicker type={type} category={category} onChange={setCategory} categories={categories} />
 
       <Button theme="accent" disabled={!valid} opacity={valid ? 1 : 0.5} onPress={submit}>
         הוסף

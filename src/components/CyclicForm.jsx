@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { Button, Input, Paragraph, SizableText, XStack, YStack } from 'tamagui'
-import { CATEGORIES, amountText, monthOf, today } from '../format.js'
+import { amountText, monthOf, today } from '../format.js'
+import { categoryNames } from '../categories.js'
 import { CategoryPicker, TypeToggle } from './FormParts.jsx'
 
 /**
  * Add or edit a cyclic rule. With `initial` it edits that rule (keeping its id and end month),
  * otherwise it creates a new one starting this month. Shown inside a Popup (which supplies the title).
+ * `categories` feeds the category picker.
  */
-export default function CyclicForm({ initial, onSubmit }) {
+export default function CyclicForm({ initial, categories, onSubmit }) {
   const editing = Boolean(initial)
   const [type, setType] = useState(initial?.type ?? 'expense')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [description, setDescription] = useState(initial?.description ?? '')
-  const [category, setCategory] = useState(initial?.category ?? CATEGORIES.expense[0])
+  const [category, setCategory] = useState(initial?.category ?? categoryNames('expense', categories.list)[0])
   const [day, setDay] = useState(initial ? String(initial.dayOfMonth) : String(Number(today().slice(8, 10))))
   const [startMonth, setStartMonth] = useState(initial?.startMonth ?? monthOf(today()))
 
@@ -23,7 +25,7 @@ export default function CyclicForm({ initial, onSubmit }) {
 
   const switchType = (next) => {
     setType(next)
-    setCategory(CATEGORIES[next][0])
+    setCategory(categoryNames(next, categories.list)[0])
   }
 
   const submit = () => {
@@ -88,7 +90,7 @@ export default function CyclicForm({ initial, onSubmit }) {
 
       <Input placeholder="תיאור (לא חובה)" value={description} onChangeText={setDescription} onSubmitEditing={submit} />
 
-      <CategoryPicker type={type} category={category} onChange={setCategory} />
+      <CategoryPicker type={type} category={category} onChange={setCategory} categories={categories} />
 
       <Button theme="accent" disabled={!valid} opacity={valid ? 1 : 0.5} onPress={submit}>
         {editing ? 'שמור' : 'הוסף תנועה קבועה'}

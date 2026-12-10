@@ -16,6 +16,16 @@ body,
   --viz-zero: rgba(0, 0, 0, 0.3);
   --viz-surface: #ffffff;
   --viz-border: rgba(0, 0, 0, 0.12);
+  /* Category pie slices, by rank */
+  --viz-cat-1: #2a78d6;
+  --viz-cat-2: #eb6834;
+  --viz-cat-3: #1baf7a;
+  --viz-cat-4: #8e5bd6;
+  --viz-cat-5: #d99a00;
+  --viz-cat-6: #d9467f;
+  --viz-cat-7: #1f9fae;
+  --viz-cat-8: #6b7c8f;
+  --viz-cat-rest: #a3a29c;
   font-family: inherit;
   color: var(--viz-text-strong);
 }
@@ -30,6 +40,15 @@ body,
     --viz-zero: rgba(255, 255, 255, 0.35);
     --viz-surface: #1f1f1e;
     --viz-border: rgba(255, 255, 255, 0.15);
+    --viz-cat-1: #3987e5;
+    --viz-cat-2: #e2723f;
+    --viz-cat-3: #22b383;
+    --viz-cat-4: #a57ae8;
+    --viz-cat-5: #e8ad1a;
+    --viz-cat-6: #e8659a;
+    --viz-cat-7: #34b8c7;
+    --viz-cat-8: #8d9cad;
+    --viz-cat-rest: #6f6e69;
   }
 }
 .viz-legend {
@@ -156,6 +175,96 @@ body,
 .viz-empty {
   color: var(--viz-text, #888);
   margin: 0;
+}
+
+/* ---------- Category pie ---------- */
+.pie-root {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 32px;
+}
+.pie-chart {
+  position: relative;
+  flex: none;
+}
+.pie-chart svg {
+  display: block;
+}
+.pie-slice {
+  cursor: pointer;
+  transition: stroke-width 0.12s ease, opacity 0.12s ease;
+}
+.pie-slice-dim {
+  opacity: 0.4;
+}
+.pie-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 46px;
+  text-align: center;
+  pointer-events: none;
+}
+.pie-center-label {
+  font-size: 13px;
+  color: var(--viz-text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pie-center-value {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pie-legend {
+  flex: 1 1 260px;
+  max-width: 420px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pie-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--viz-text-strong);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+.pie-legend-active {
+  background: var(--viz-grid);
+}
+.pie-legend-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pie-legend-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pie-legend-share {
+  min-width: 48px;
+  color: var(--viz-text);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 @media (max-width: 520px) {
   .viz-tick {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as auth from './google/auth.js'
 import * as drive from './google/drive.js'
+import { cleanCategories, mergeCategories } from './categories.js'
 import { mergeCyclic } from './cyclic.js'
 import { mergeTransactions } from './mergeTransactions.js'
 
@@ -10,17 +11,28 @@ const DIRTY_KEY = 'budget-tracker:dirty'
 // Wait this long after the last change before uploading, so fast edits become one upload.
 const SAVE_DELAY_MS = 1500
 
-/** What gets saved: the transactions and the cyclic rules (never their generated occurrences). */
-const savedPart = (data) => ({ transactions: data.transactions, cyclic: data.cyclic })
+/**
+ * What gets saved: the transactions, the cyclic rules (never their generated occurrences) and the categories.
+ */
+const savedPart = (data) => ({
+  transactions: data.transactions,
+  cyclic: data.cyclic,
+  categories: data.categories,
+})
 /** JSON of the saved part only. Used to compare "what we have" with "what Drive has". */
 const serialize = (data) => JSON.stringify(savedPart(data))
 /** An account with no data, used after sign-out. */
-const EMPTY_DATA = { transactions: [], cyclic: [] }
+const EMPTY_DATA = { transactions: [], cyclic: [], categories: cleanCategories(null) }
 
-/** Reads the Drive file's content. Files saved before cyclic rules existed (version 1) have none. */
+/**
+ * Reads the Drive file's content. Files saved before cyclic rules existed (version 1) have no `cyclic`, and files
+ * saved before categories became editable (version 2) have no `categories`: they get the built-in ones, plus any
+ * `customCategories` an early version-3 file kept on their own.
+ */
 const fromPayload = (remote) => ({
   transactions: Array.isArray(remote?.transactions) ? remote.transactions : [],
   cyclic: Array.isArray(remote?.cyclic) ? remote.cyclic : [],
+  categories: cleanCategories(remote?.categories, remote?.customCategories),
 })
 
 /** True when the device has unsaved changes. False if storage is unavailable. */
@@ -42,17 +54,17 @@ const setDirty = (value) => {
 }
 
 /**
- * Builds the content of the Drive file: a format version, a save time, the transactions
- * and the cyclic rules. Version 2 added `cyclic`.
+ * Builds the content of the Drive file: a format version, a save time, the transactions,
+ * the cyclic rules and the categories. Version 2 added `cyclic`, version 3 `categories`.
  */
 const toPayload = (data) => ({
-  version: 2,
+  version: 3,
   updatedAt: new Date().toISOString(),
   ...savedPart(data),
 })
 
 /**
- * Keeps `data` ({ transactions, cyclic }) in sync with Budget Tracker/budget-data.json in the user's Google Drive.
+ * Keeps `data` ({ transactions, cyclic, categories }) in sync with Budget Tracker/budget-data.json in the user's Google Drive.
  *
  * status: 'signed-out' | 'connecting' | 'synced' | 'saving' | 'offline' | 'needs-login' | 'error'
  */
@@ -162,13 +174,14 @@ export default function useCloudSync(data, setData) {
         } else if (sameAccount && isDirty()) {
           // The same account is back (e.g. its token expired while offline) with changes it made
           // on this device that never reached Drive: keep everything in the cloud and add only
-          // the device's transactions and cyclic rules the cloud doesn't have
+          // the device's transactions, cyclic rules and categories the cloud doesn't have
           fileId.current = file.id
           const remote = fromPayload(await drive.readData(token, file.id))
           const tx = mergeTransactions(remote.transactions, latest.current.transactions)
           const rules = mergeCyclic(remote.cyclic, latest.current.cyclic)
-          const merged = { transactions: tx.merged, cyclic: rules.merged }
-          if (tx.addedCount + rules.addedCount > 0) await drive.updateData(token, file.id, toPayload(merged))
+          const categories = mergeCategories(remote.categories, latest.current.categories)
+          const merged = { transactions: tx.merged, cyclic: rules.merged, categories: categories.merged }
+          if (tx.addedCount + rules.addedCount + categories.addedCount > 0) await drive.updateData(token, file.id, toPayload(merged))
           baseline.current = serialize(merged)
           // Update the ref right away (not only on the next render), so a signOut() that is
           // waiting on this connect sees the merged data as saved

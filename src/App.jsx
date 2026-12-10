@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, H1, ScrollView, XStack, YStack, useMedia } from 'tamagui'
 import LoginScreen from './components/LoginScreen.jsx'
 import Sidebar from './components/Sidebar.jsx'
+import {
+  categoryUsage,
+  cleanCategories,
+  withCategoryAdded,
+  withCategoryDeleted,
+  withCategoryRenamed,
+} from './categories.js'
 import { expandCyclic, firstCyclicMonth } from './cyclic.js'
 import { monthOf, today } from './format.js'
 import CyclicPage from './pages/CyclicPage.jsx'
@@ -13,6 +20,10 @@ import useCloudSync from './useCloudSync.js'
 const STORAGE_KEY = 'budget-tracker:transactions'
 // Only the cyclic rules are stored; their monthly occurrences are generated when displayed
 const CYCLIC_STORAGE_KEY = 'budget-tracker:cyclic'
+// Every category ([{ type, name }]), built-in ones included, since the user can edit them all
+const CATEGORIES_STORAGE_KEY = 'budget-tracker:categories'
+// The older format: only the categories the user added, next to the fixed built-in ones
+const LEGACY_CUSTOM_CATEGORIES_KEY = 'budget-tracker:custom-categories'
 
 /** Reads a JSON array from localStorage; [] when missing, unreadable or storage is blocked. */
 function loadList(key) {
@@ -24,11 +35,26 @@ function loadList(key) {
   }
 }
 
-/** This device's copy of the data: { transactions, cyclic }. */
+/**
+ * The stored categories. A device that never saved them gets the built-in ones, plus the custom categories it
+ * kept in the older format.
+ */
+function loadCategories() {
+  try {
+    const stored = localStorage.getItem(CATEGORIES_STORAGE_KEY)
+    if (stored !== null) return cleanCategories(JSON.parse(stored))
+  } catch {
+    // unreadable or blocked: fall through to the defaults
+  }
+  return cleanCategories(null, loadList(LEGACY_CUSTOM_CATEGORIES_KEY))
+}
+
+/** This device's copy of the data: { transactions, cyclic, categories }. */
 function loadData() {
   return {
     transactions: loadList(STORAGE_KEY),
     cyclic: loadList(CYCLIC_STORAGE_KEY),
+    categories: loadCategories(),
   }
 }
 
@@ -66,6 +92,7 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data.transactions))
     localStorage.setItem(CYCLIC_STORAGE_KEY, JSON.stringify(data.cyclic))
+    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data.categories))
   }, [data])
 
   // Follow the browser's back/forward buttons
@@ -89,6 +116,15 @@ export default function App() {
   const addCyclic = (rule) => setCyclic((prev) => [...prev, rule])
   const updateCyclic = (rule) => setCyclic((prev) => prev.map((r) => (r.id === rule.id ? rule : r)))
   const deleteCyclic = (id) => setCyclic((prev) => prev.filter((r) => r.id !== id))
+  // The categories, managed from the forms' category picker. Renaming or deleting one also updates
+  // the transactions and cyclic rules that use it.
+  const categories = {
+    list: data.categories,
+    usage: (type, name) => categoryUsage(data, type, name),
+    add: (type, name) => setData((prev) => withCategoryAdded(prev, type, name)),
+    rename: (type, from, to) => setData((prev) => withCategoryRenamed(prev, type, from, to)),
+    remove: (type, name) => setData((prev) => withCategoryDeleted(prev, type, name)),
+  }
 
   const sync = useCloudSync(data, setData)
   if (sync.status === 'signed-out' || (sync.status === 'connecting' && !sync.user)) {
@@ -99,12 +135,19 @@ export default function App() {
     page === 'profile' ? (
       <ProfilePage sync={sync} transactionCount={transactions.length} cyclicCount={cyclic.length} />
     ) : page === 'cyclic' ? (
-      <CyclicPage rules={cyclic} onAdd={addCyclic} onUpdate={updateCyclic} onDelete={deleteCyclic} />
+      <CyclicPage
+        rules={cyclic}
+        categories={categories}
+        onAdd={addCyclic}
+        onUpdate={updateCyclic}
+        onDelete={deleteCyclic}
+      />
     ) : (
       <DashboardPage
         transactions={displayedTransactions}
         month={month}
         onMonthChange={setMonth}
+        categories={categories}
         onAdd={addTx}
         onUpdateAmount={updateTxAmount}
         onDelete={deleteTx}
