@@ -4,7 +4,7 @@ import LoginScreen from './components/LoginScreen.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import {
   categoryUsage,
-  cleanCustomCategories,
+  cleanCategories,
   withCategoryAdded,
   withCategoryDeleted,
   withCategoryRenamed,
@@ -20,8 +20,10 @@ import useCloudSync from './useCloudSync.js'
 const STORAGE_KEY = 'budget-tracker:transactions'
 // Only the cyclic rules are stored; their monthly occurrences are generated when displayed
 const CYCLIC_STORAGE_KEY = 'budget-tracker:cyclic'
-// The user's own categories ([{ type, name }]), added to the built-in CATEGORIES
-const CATEGORIES_STORAGE_KEY = 'budget-tracker:custom-categories'
+// Every category ([{ type, name }]), built-in ones included, since the user can edit them all
+const CATEGORIES_STORAGE_KEY = 'budget-tracker:categories'
+// The older format: only the categories the user added, next to the fixed built-in ones
+const LEGACY_CUSTOM_CATEGORIES_KEY = 'budget-tracker:custom-categories'
 
 /** Reads a JSON array from localStorage; [] when missing, unreadable or storage is blocked. */
 function loadList(key) {
@@ -33,12 +35,26 @@ function loadList(key) {
   }
 }
 
-/** This device's copy of the data: { transactions, cyclic, customCategories }. */
+/**
+ * The stored categories. A device that never saved them gets the built-in ones, plus the custom categories it
+ * kept in the older format.
+ */
+function loadCategories() {
+  try {
+    const stored = localStorage.getItem(CATEGORIES_STORAGE_KEY)
+    if (stored !== null) return cleanCategories(JSON.parse(stored))
+  } catch {
+    // unreadable or blocked: fall through to the defaults
+  }
+  return cleanCategories(null, loadList(LEGACY_CUSTOM_CATEGORIES_KEY))
+}
+
+/** This device's copy of the data: { transactions, cyclic, categories }. */
 function loadData() {
   return {
     transactions: loadList(STORAGE_KEY),
     cyclic: loadList(CYCLIC_STORAGE_KEY),
-    customCategories: cleanCustomCategories(loadList(CATEGORIES_STORAGE_KEY)),
+    categories: loadCategories(),
   }
 }
 
@@ -76,7 +92,7 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data.transactions))
     localStorage.setItem(CYCLIC_STORAGE_KEY, JSON.stringify(data.cyclic))
-    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data.customCategories))
+    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data.categories))
   }, [data])
 
   // Follow the browser's back/forward buttons
@@ -100,10 +116,10 @@ export default function App() {
   const addCyclic = (rule) => setCyclic((prev) => [...prev, rule])
   const updateCyclic = (rule) => setCyclic((prev) => prev.map((r) => (r.id === rule.id ? rule : r)))
   const deleteCyclic = (id) => setCyclic((prev) => prev.filter((r) => r.id !== id))
-  // Custom categories, managed from the forms' category picker. Renaming or deleting one also updates
+  // The categories, managed from the forms' category picker. Renaming or deleting one also updates
   // the transactions and cyclic rules that use it.
   const categories = {
-    custom: data.customCategories,
+    list: data.categories,
     usage: (type, name) => categoryUsage(data, type, name),
     add: (type, name) => setData((prev) => withCategoryAdded(prev, type, name)),
     rename: (type, from, to) => setData((prev) => withCategoryRenamed(prev, type, from, to)),

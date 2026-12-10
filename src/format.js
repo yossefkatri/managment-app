@@ -1,5 +1,6 @@
 // Shared formatting helpers and constants.
 
+// The categories a new user starts with; the user can then rename, delete and add to them (see categories.js)
 export const CATEGORIES = {
   income: ['משכורת', 'עבודה נוספת', 'מתנה', 'אחר'],
   expense: ['אוכל', 'דיור', 'תחבורה', 'חשבונות', 'בילויים', 'קניות', 'בריאות', 'אחר'],
