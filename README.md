@@ -14,6 +14,7 @@ npm run dev
 האפליקציה מפורסמת בכתובת **https://yossefkatri.github.io/managment-app/**.
 
 - כל מיזוג ל-`main` בונה ומפרסם אותה מחדש אוטומטית ב-GitHub Pages (GitHub Actions, הקובץ `.github/workflows/deploy.yml`).
+- כל PR ל-`main` נבדק אוטומטית (lint ובנייה, בלי פרסום) לפני המיזוג (הקובץ `.github/workflows/ci.yml`).
   לפני הבנייה רץ גם `npm run lint`.
 - זו אפליקציית PWA: אפשר להתקין אותה במסך הבית, והיא נפתחת במסך מלא גם בלי רשת.
   גרסה חדשה מתעדכנת לבד בפתיחה הבאה. הכניסה ל-Google והסנכרון ל-Drive תמיד עוברים ברשת ולא נשמרים במטמון.
