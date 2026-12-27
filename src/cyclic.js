@@ -47,6 +47,16 @@ export function withAmountChange(rule, fromMonth, amount) {
   return { ...rule, amountChanges: [...earlier, { fromMonth, amount }] }
 }
 
+/**
+ * Like withAmountChange, but keeps changes that were already set for later months. Used when an imported charge
+ * sets the amount: importing an old month must not undo a newer amount.
+ */
+export function withAmountSetIn(rule, month, amount) {
+  const later = (rule.amountChanges ?? []).filter((c) => c.fromMonth > month)
+  const changed = withAmountChange(rule, month, amount)
+  return { ...changed, amountChanges: [...changed.amountChanges, ...later] }
+}
+
 /** Returns a copy of the rule without the amount change that starts in `fromMonth`. */
 export const withoutAmountChange = (rule, fromMonth) => ({
   ...rule,

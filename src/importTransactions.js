@@ -90,7 +90,7 @@ function readAmount(value) {
 }
 
 /** A merchant name reduced to what identifies it: no case, punctuation or repeated spaces. */
-const merchantKey = (text) =>
+export const merchantKey = (text) =>
   (text ?? '')
     .toLowerCase()
     .replace(/["'׳״`]/g, '')
@@ -126,9 +126,10 @@ function parseJson(text) {
 
 /**
  * Reads an import file into rows for the review screen:
- *   { key, type, date, description, amount, category, selected }
+ *   { key, type, date, description, amount, category, selected, destination }
  * `amount` is the text of its input. A missing or invalid date or amount becomes '', for the user to fill in.
  * `selected` is null until the user ticks or unticks the row (see isRowSelected).
+ * `destination` says what the row becomes; see importDestinations.js.
  * A refund (negative amount) becomes an income. Throws ImportFileError when there is no usable list.
  */
 export function parseImportFile(text, categories, transactions) {
@@ -156,6 +157,7 @@ export function parseImportFile(text, categories, transactions) {
       amount: amount === null ? '' : String(Math.abs(amount)),
       category: rememberedCategory(type, description, transactions, names) ?? fromFile,
       selected: null,
+      destination: 'transaction',
     }
   })
 }
