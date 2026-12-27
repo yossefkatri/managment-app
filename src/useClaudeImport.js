@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as auth from './google/auth.js'
 import * as drive from './google/drive.js'
-import { ImportFileError, parseImportFile, rowsToTransactions } from './importTransactions.js'
+import { applyRows } from './importDestinations.js'
+import { ImportFileError, parseImportFile } from './importTransactions.js'
 
 const PERMISSION_DENIED = 'ההרשאה ל-Drive לא אושרה, ולכן הייבוא לא הופעל. כדי להפעיל אותו צריך לסמן את ההרשאה בחלון של Google.'
 const OTHER_ACCOUNT = 'נבחר חשבון Google אחר. צריך לאשר את ההרשאה עם החשבון שמחובר לאפליקציה.'
@@ -135,7 +136,7 @@ export default function useClaudeImport(sync, setData) {
     )
   }, [])
 
-  /** Records the file as handled and adds the rows, in one change so they reach Drive together. */
+  /** Records the file as handled and applies the rows, in one change so they reach Drive together. */
   const finish = useCallback(
     (file, fileStatus, rows) => {
       checkAfterSync.current = true
@@ -143,8 +144,7 @@ export default function useClaudeImport(sync, setData) {
       setData((prev) => {
         if (prev.importedFiles.some((entry) => entry.id === file.id)) return prev
         return {
-          ...prev,
-          transactions: [...prev.transactions, ...rowsToTransactions(rows, file.id, prev.categories)],
+          ...applyRows(prev, rows, file.id),
           importedFiles: [...prev.importedFiles, { id: file.id, status: fileStatus }],
         }
       })

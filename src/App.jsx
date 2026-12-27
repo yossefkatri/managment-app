@@ -164,6 +164,7 @@ export default function App() {
         onUpdateAmount={updateTxAmount}
         onDelete={deleteTx}
         onManageCyclic={() => navigate('cyclic')}
+        cyclicRules={cyclic}
         claudeImport={claudeImport}
         onOpenImportSettings={() => navigate('profile')}
       />

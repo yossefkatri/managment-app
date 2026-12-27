@@ -12,23 +12,27 @@ import TransactionForm from '../components/TransactionForm.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
 import { monthName, monthOf } from '../format.js'
 
-/** The message after an import: how many transactions were added, and to which months. */
+/** The message after an import: how many transactions were added and to which months, and the recurring ones. */
 function importNotice(rows) {
-  if (rows.length === 0) return { theme: 'green', title: 'הייבוא הסתיים', message: 'לא נוספו תנועות.' }
+  const ofKind = (destination) => rows.filter((row) => row.destination === destination)
+  const oneTime = ofKind('transaction')
   const countByMonth = new Map()
-  for (const row of rows) countByMonth.set(monthOf(row.date), (countByMonth.get(monthOf(row.date)) ?? 0) + 1)
-  const months = [...countByMonth].sort().map(([month, count]) => `${monthName(month)}: ${count}`)
-  return {
-    theme: 'green',
-    title: rows.length === 1 ? 'נוספה תנועה אחת' : `נוספו ${rows.length} תנועות`,
-    message: months.join(' · '),
-  }
+  for (const row of oneTime) countByMonth.set(monthOf(row.date), (countByMonth.get(monthOf(row.date)) ?? 0) + 1)
+  const details = [...countByMonth].sort().map(([month, count]) => `${monthName(month)}: ${count}`)
+  const newRules = ofKind('new-cyclic').length
+  const assigned = ofKind('cyclic').length
+  if (newRules > 0) details.push(`תנועות קבועות חדשות: ${newRules}`)
+  if (assigned > 0) details.push(`שויכו לתנועות קבועות: ${assigned}`)
+  const title =
+    oneTime.length === 0 ? 'הייבוא הסתיים' : oneTime.length === 1 ? 'נוספה תנועה אחת' : `נוספו ${oneTime.length} תנועות`
+  return { theme: 'green', title, message: details.join(' · ') || 'לא נוספו תנועות.' }
 }
 
 /**
  * The selected month: totals, the trend chart, the month's expenses by category and the month's list. Adding a transaction and editing a
  * one-time transaction's amount open in a popup. Tapping a pie slice shows only that category's expenses in the list.
  * `transactions` already includes the occurrences generated from the cyclic rules.
+ * `cyclicRules` are the recurring rules, which imported rows can be assigned to.
  * `claudeImport` (from useClaudeImport) shows a banner when a file from Claude waits for review.
  * `categories` (the category list and its actions) is passed on to the form's category picker.
  */
@@ -41,6 +45,7 @@ export default function DashboardPage({
   onUpdateAmount,
   onDelete,
   onManageCyclic,
+  cyclicRules,
   claudeImport,
   onOpenImportSettings,
 }) {
@@ -187,6 +192,7 @@ export default function DashboardPage({
             key={claudeImport.pending.file.id}
             claudeImport={claudeImport}
             transactions={transactions}
+            rules={cyclicRules}
             categories={categories}
             onAccept={(file, rows) => {
               claudeImport.accept(file, rows)
