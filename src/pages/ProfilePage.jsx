@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Button, Card, Circle, H2, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui'
+import ImportSettings from '../components/ImportSettings.jsx'
 import Notification from '../components/Notification.jsx'
 import { initialOf } from '../format.js'
 import { FILE_NAME, FOLDER_NAME } from '../google/drive.js'
@@ -31,8 +32,8 @@ function InfoRow({ label, children }) {
   )
 }
 
-/** The signed-in account: who it is, where the data is saved, sync status, and sign-out. */
-export default function ProfilePage({ sync, transactionCount, cyclicCount }) {
+/** The signed-in account: who it is, where the data is saved, sync status, sign-out, and the import from Claude. */
+export default function ProfilePage({ sync, transactionCount, cyclicCount, claudeImport, categories }) {
   const [notice, setNotice] = useState(null)
   const closeNotice = useCallback(() => setNotice(null), [])
   const onSignOut = async () => {
@@ -85,6 +86,8 @@ export default function ProfilePage({ sync, transactionCount, cyclicCount }) {
           </Button>
         </XStack>
       </Card>
+
+      <ImportSettings claudeImport={claudeImport} categories={categories} />
 
       <Paragraph size="$2" color="$color-10">
         ב-Drive נשמרות רק התנועות שהזנת והגדרות התנועות הקבועות. התנועות החודשיות של כל תנועה קבועה מחושבות

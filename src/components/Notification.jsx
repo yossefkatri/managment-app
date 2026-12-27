@@ -3,7 +3,10 @@ import { Button, Card, Paragraph, SizableText, XStack, YStack } from 'tamagui'
 
 const NOTIFICATION_DURATION_MS = 8000
 
-/** A notification that pops up at the top of the screen and hides itself after a few seconds. */
+/**
+ * A notification that pops up at the top of the screen and hides itself after a few seconds.
+ * `notice` is { title, message, theme }; without a theme it is a red warning.
+ */
 export default function Notification({ notice, onClose }) {
   useEffect(() => {
     const hideTimer = setTimeout(onClose, NOTIFICATION_DURATION_MS)
@@ -13,7 +16,7 @@ export default function Notification({ notice, onClose }) {
   return (
     <Card
       role="alert"
-      theme="red"
+      theme={notice.theme ?? 'red'}
       position="fixed"
       top="$4"
       left="$4"

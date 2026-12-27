@@ -4,16 +4,36 @@ import CategoryPie from '../CategoryPie.jsx'
 import { buildCategoryBreakdown } from '../categorySeries.js'
 import TrendChart from '../TrendChart.jsx'
 import AmountEditForm from '../components/AmountEditForm.jsx'
+import ImportReview from '../components/ImportReview.jsx'
+import Notification from '../components/Notification.jsx'
 import Popup from '../components/Popup.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
-import { monthOf } from '../format.js'
+import { monthName, monthOf } from '../format.js'
+
+/** The message after an import: how many transactions were added and to which months, and the recurring ones. */
+function importNotice(rows) {
+  const ofKind = (destination) => rows.filter((row) => row.destination === destination)
+  const oneTime = ofKind('transaction')
+  const countByMonth = new Map()
+  for (const row of oneTime) countByMonth.set(monthOf(row.date), (countByMonth.get(monthOf(row.date)) ?? 0) + 1)
+  const details = [...countByMonth].sort().map(([month, count]) => `${monthName(month)}: ${count}`)
+  const newRules = ofKind('new-cyclic').length
+  const assigned = ofKind('cyclic').length
+  if (newRules > 0) details.push(`תנועות קבועות חדשות: ${newRules}`)
+  if (assigned > 0) details.push(`שויכו לתנועות קבועות: ${assigned}`)
+  const title =
+    oneTime.length === 0 ? 'הייבוא הסתיים' : oneTime.length === 1 ? 'נוספה תנועה אחת' : `נוספו ${oneTime.length} תנועות`
+  return { theme: 'green', title, message: details.join(' · ') || 'לא נוספו תנועות.' }
+}
 
 /**
  * The selected month: totals, the trend chart, the month's expenses by category and the month's list. Adding a transaction and editing a
  * one-time transaction's amount open in a popup. Tapping a pie slice shows only that category's expenses in the list.
  * `transactions` already includes the occurrences generated from the cyclic rules.
+ * `cyclicRules` are the recurring rules, which imported rows can be assigned to.
+ * `claudeImport` (from useClaudeImport) shows a banner when a file from Claude waits for review.
  * `categories` (the category list and its actions) is passed on to the form's category picker.
  */
 export default function DashboardPage({
@@ -25,8 +45,13 @@ export default function DashboardPage({
   onUpdateAmount,
   onDelete,
   onManageCyclic,
+  cyclicRules,
+  claudeImport,
+  onOpenImportSettings,
 }) {
-  // The open popup: null | { kind: 'add' } | { kind: 'amount', id }
+  const [notice, setNotice] = useState(null)
+  const closeNotice = useCallback(() => setNotice(null), [])
+  // The open popup: null | { kind: 'add' } | { kind: 'import' } | { kind: 'amount', id }
   const [popup, setPopup] = useState(null)
   const closePopup = useCallback(() => setPopup(null), [])
   const monthTx = useMemo(
@@ -59,6 +84,7 @@ export default function DashboardPage({
 
   return (
     <YStack gap="$4">
+      {notice && <Notification notice={notice} onClose={closeNotice} />}
       <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="$3">
         <H2 size="$8">לוח בקרה</H2>
         <XStack gap="$2" alignItems="center" flexWrap="wrap">
@@ -75,6 +101,31 @@ export default function DashboardPage({
           </Button>
         </XStack>
       </XStack>
+
+      {(claudeImport.pending || claudeImport.status === 'needs-permission') && (
+        <Card theme="accent" padding="$3" borderWidth={1} borderColor="$border-color">
+          <XStack gap="$3" alignItems="center" justifyContent="space-between" flexWrap="wrap">
+            <YStack flex={1} minWidth={180}>
+              <SizableText fontWeight="700">
+                {claudeImport.pending ? '📥 ייבוא חדש מ-Claude' : 'הייבוא מ-Claude מושהה'}
+              </SizableText>
+              <SizableText size="$2" color="$color-10">
+                {!claudeImport.pending
+                  ? 'צריך לאשר שוב את ההרשאה ל-Drive'
+                  : claudeImport.pending.error
+                    ? 'יש בעיה בקובץ'
+                    : `${claudeImport.pending.rows.length} רכישות מחכות לאישור`}
+              </SizableText>
+            </YStack>
+            <Button
+              size="sm"
+              onPress={() => (claudeImport.pending ? setPopup({ kind: 'import' }) : onOpenImportSettings())}
+            >
+              {claudeImport.pending ? 'בדוק ואשר' : 'להגדרות'}
+            </Button>
+          </XStack>
+        </Card>
+      )}
 
       <XStack gap="$3" flexWrap="wrap">
         <SummaryCard title="הכנסות" amount={income} theme="green" />
@@ -130,6 +181,26 @@ export default function DashboardPage({
             categories={categories}
             onAdd={(tx) => {
               onAdd(tx)
+              closePopup()
+            }}
+          />
+        </Popup>
+      )}
+      {popup?.kind === 'import' && claudeImport.pending && (
+        <Popup title="ייבוא מ-Claude" onClose={closePopup}>
+          <ImportReview
+            key={claudeImport.pending.file.id}
+            claudeImport={claudeImport}
+            transactions={transactions}
+            rules={cyclicRules}
+            categories={categories}
+            onAccept={(file, rows) => {
+              claudeImport.accept(file, rows)
+              setNotice(importNotice(rows))
+              closePopup()
+            }}
+            onDismiss={(file) => {
+              claudeImport.dismiss(file)
               closePopup()
             }}
           />

@@ -15,6 +15,7 @@ import CyclicPage from './pages/CyclicPage.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import { PAGES } from './pages.js'
+import useClaudeImport from './useClaudeImport.js'
 import useCloudSync from './useCloudSync.js'
 
 const STORAGE_KEY = 'budget-tracker:transactions'
@@ -22,6 +23,8 @@ const STORAGE_KEY = 'budget-tracker:transactions'
 const CYCLIC_STORAGE_KEY = 'budget-tracker:cyclic'
 // Every category ([{ type, name }]), built-in ones included, since the user can edit them all
 const CATEGORIES_STORAGE_KEY = 'budget-tracker:categories'
+// The import files from Claude that were already handled ([{ id, status }])
+const IMPORTED_FILES_STORAGE_KEY = 'budget-tracker:imported-files'
 // The older format: only the categories the user added, next to the fixed built-in ones
 const LEGACY_CUSTOM_CATEGORIES_KEY = 'budget-tracker:custom-categories'
 
@@ -49,12 +52,13 @@ function loadCategories() {
   return cleanCategories(null, loadList(LEGACY_CUSTOM_CATEGORIES_KEY))
 }
 
-/** This device's copy of the data: { transactions, cyclic, categories }. */
+/** This device's copy of the data: { transactions, cyclic, categories, importedFiles }. */
 function loadData() {
   return {
     transactions: loadList(STORAGE_KEY),
     cyclic: loadList(CYCLIC_STORAGE_KEY),
     categories: loadCategories(),
+    importedFiles: loadList(IMPORTED_FILES_STORAGE_KEY),
   }
 }
 
@@ -93,6 +97,7 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data.transactions))
     localStorage.setItem(CYCLIC_STORAGE_KEY, JSON.stringify(data.cyclic))
     localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(data.categories))
+    localStorage.setItem(IMPORTED_FILES_STORAGE_KEY, JSON.stringify(data.importedFiles))
   }, [data])
 
   // Follow the browser's back/forward buttons
@@ -127,13 +132,20 @@ export default function App() {
   }
 
   const sync = useCloudSync(data, setData)
+  const claudeImport = useClaudeImport(sync, setData)
   if (sync.status === 'signed-out' || (sync.status === 'connecting' && !sync.user)) {
     return <LoginScreen sync={sync} />
   }
 
   const content =
     page === 'profile' ? (
-      <ProfilePage sync={sync} transactionCount={transactions.length} cyclicCount={cyclic.length} />
+      <ProfilePage
+        sync={sync}
+        transactionCount={transactions.length}
+        cyclicCount={cyclic.length}
+        claudeImport={claudeImport}
+        categories={categories}
+      />
     ) : page === 'cyclic' ? (
       <CyclicPage
         rules={cyclic}
@@ -152,6 +164,9 @@ export default function App() {
         onUpdateAmount={updateTxAmount}
         onDelete={deleteTx}
         onManageCyclic={() => navigate('cyclic')}
+        cyclicRules={cyclic}
+        claudeImport={claudeImport}
+        onOpenImportSettings={() => navigate('profile')}
       />
     )
 
