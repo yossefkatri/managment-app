@@ -15,6 +15,7 @@ import CyclicPage from './pages/CyclicPage.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import { PAGES } from './pages.js'
+import useClaudeImport from './useClaudeImport.js'
 import useCloudSync from './useCloudSync.js'
 
 const STORAGE_KEY = 'budget-tracker:transactions'
@@ -131,6 +132,7 @@ export default function App() {
   }
 
   const sync = useCloudSync(data, setData)
+  const claudeImport = useClaudeImport(sync, setData)
   if (sync.status === 'signed-out' || (sync.status === 'connecting' && !sync.user)) {
     return <LoginScreen sync={sync} />
   }
@@ -141,6 +143,8 @@ export default function App() {
         sync={sync}
         transactionCount={transactions.length}
         cyclicCount={cyclic.length}
+        claudeImport={claudeImport}
+        categories={categories}
       />
     ) : page === 'cyclic' ? (
       <CyclicPage
@@ -160,6 +164,8 @@ export default function App() {
         onUpdateAmount={updateTxAmount}
         onDelete={deleteTx}
         onManageCyclic={() => navigate('cyclic')}
+        claudeImport={claudeImport}
+        onOpenImportSettings={() => navigate('profile')}
       />
     )
 
