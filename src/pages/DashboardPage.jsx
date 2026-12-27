@@ -35,6 +35,8 @@ function importNotice(rows) {
  * `cyclicRules` are the recurring rules, which imported rows can be assigned to.
  * `claudeImport` (from useClaudeImport) shows a banner when a file from Claude waits for review.
  * `categories` (the category list and its actions) is passed on to the form's category picker.
+ * The month's list can be limited to incomes (its button) or to one category's expenses (a pie slice), one at a
+ * time; the summary cards and the charts always cover the whole month.
  */
 export default function DashboardPage({
   transactions,
@@ -62,18 +64,25 @@ export default function DashboardPage({
     [transactions, month],
   )
 
-  // The pie slice tapped (its category label), or null for the whole list. Only a slice that exists this
-  // month counts, so changing month or deleting the category's last expense shows everything again.
-  const [pieCategory, setPieCategory] = useState(null)
+  // What the month's list is limited to: null (everything) | { kind: 'income' } | { kind: 'category', category },
+  // where `category` is the label of the pie slice tapped. One state, so the two filters can never combine.
+  const [listFilter, setListFilter] = useState(null)
+  const incomeOnly = listFilter?.kind === 'income'
+  const pieCategory = listFilter?.kind === 'category' ? listFilter.category : null
+  // Only a slice that exists this month counts, so deleting the category's last expense shows everything again
   const selectedSlice = useMemo(
     () => buildCategoryBreakdown(monthTx).slices.find((s) => s.category === pieCategory) ?? null,
     [monthTx, pieCategory],
   )
-  const listTx = selectedSlice
-    ? monthTx.filter((t) => t.type === 'expense' && selectedSlice.categories.includes(t.category))
-    : monthTx
+  const listTx = incomeOnly
+    ? monthTx.filter((t) => t.type === 'income')
+    : selectedSlice
+      ? monthTx.filter((t) => t.type === 'expense' && selectedSlice.categories.includes(t.category))
+      : monthTx
+  const listFilterName = incomeOnly ? 'הכנסות' : selectedSlice?.category
+  const selectPieCategory = (category) => setListFilter(category === null ? null : { kind: 'category', category })
   const changeMonth = (value) => {
-    setPieCategory(null)
+    setListFilter(null)
     onMonthChange(value)
   }
 
@@ -144,22 +153,36 @@ export default function DashboardPage({
         <SizableText size="$5" fontWeight="700">
           הוצאות לפי קטגוריה
         </SizableText>
-        <CategoryPie transactions={monthTx} selected={selectedSlice?.category ?? null} onSelect={setPieCategory} />
+        <CategoryPie transactions={monthTx} selected={selectedSlice?.category ?? null} onSelect={selectPieCategory} />
       </Card>
 
       <Card padding="$4" borderWidth={1} borderColor="$border-color">
         <XStack justifyContent="space-between" alignItems="center" gap="$2" flexWrap="wrap" marginBottom="$2">
           <SizableText size="$5" fontWeight="700">
-            {selectedSlice ? `תנועות החודש – ${selectedSlice.category}` : 'תנועות החודש'}
+            {listFilterName ? `תנועות החודש – ${listFilterName}` : 'תנועות החודש'}
           </SizableText>
-          {selectedSlice && (
-            <Button size="sm" variant="outlined" onPress={() => setPieCategory(null)}>
-              הצג את כל התנועות
+          <XStack gap="$2" flexWrap="wrap">
+            {selectedSlice && (
+              <Button size="sm" variant="outlined" onPress={() => setListFilter(null)}>
+                הצג את כל התנועות
+              </Button>
+            )}
+            {/* The theme stays constant: switching it remounts the button, which would lose keyboard focus */}
+            <Button
+              size="sm"
+              theme="green"
+              variant={incomeOnly ? undefined : 'outlined'}
+              aria-pressed={incomeOnly}
+              onPress={() => setListFilter(incomeOnly ? null : { kind: 'income' })}
+            >
+              הכנסות
             </Button>
-          )}
+          </XStack>
         </XStack>
         {listTx.length === 0 ? (
-          <Paragraph color="$color-10">אין עדיין תנועות בחודש הזה.</Paragraph>
+          <Paragraph color="$color-10">
+            {incomeOnly ? 'אין הכנסות בחודש הזה.' : 'אין עדיין תנועות בחודש הזה.'}
+          </Paragraph>
         ) : (
           listTx.map((tx, i) => (
             <YStack key={tx.id}>
