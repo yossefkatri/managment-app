@@ -1,9 +1,14 @@
-// Minimal Google Drive REST v3 client for one JSON file inside one app folder.
+// Minimal Google Drive REST v3 client for one JSON file inside one app folder, and for the import files that a
+// Claude project saves to the user's Drive.
+import { IMPORT_FILE_PREFIX, ImportFileError } from '../importTransactions.js'
 import { NeedsLoginError, dropToken } from './auth.js'
 
 const DRIVE_API_URL = 'https://www.googleapis.com/drive/v3'
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3'
 const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
+const MAX_IMPORT_FILE_BYTES = 1_000_000
+// Browsers limit keepalive bodies to 64 KB; anything larger is sent as a normal request
+const MAX_KEEPALIVE_BYTES = 60_000
 
 export const FOLDER_NAME = 'Budget Tracker'
 export const FILE_NAME = 'budget-data.json'
@@ -26,7 +31,9 @@ async function driveRequest(token, url, options = {}) {
   }
   if (!response.ok) {
     const errorBody = await response.text().catch(() => '')
-    throw new Error(`Drive ${response.status}: ${errorBody.slice(0, 200)}`)
+    const error = new Error(`Drive ${response.status}: ${errorBody.slice(0, 200)}`)
+    error.status = response.status
+    throw error
   }
   return response
 }
@@ -46,10 +53,11 @@ export async function getUser(token) {
 /**
  * Returns the id of the app folder (FOLDER_NAME), creating it if it doesn't exist.
  * With the `drive.file` scope the search only sees folders this app created,
- * so a user's own folder with the same name is never picked up.
+ * so a user's own folder with the same name is never picked up. (With the full `drive` scope it sees every
+ * folder, which is why useCloudSync looks for the known data file id first; shared folders are always ignored.)
  */
 export async function ensureFolder(token) {
-  const folderQuery = `name='${FOLDER_NAME}' and mimeType='${FOLDER_MIME_TYPE}' and trashed=false`
+  const folderQuery = `name='${FOLDER_NAME}' and mimeType='${FOLDER_MIME_TYPE}' and 'me' in owners and trashed=false`
   const searchResponse = await driveRequest(
     token,
     `${DRIVE_API_URL}/files?q=${encodeQuery(folderQuery)}&fields=files(id)&spaces=drive`,
@@ -67,17 +75,34 @@ export async function ensureFolder(token) {
 
 /**
  * Looks for the data file (FILE_NAME) inside the given folder.
- * Returns `{ id, modifiedTime }`, or null if it hasn't been created yet.
+ * Returns `{ id, md5Checksum }`, or null if it hasn't been created yet.
  * Files in the trash are ignored.
  */
 export async function findDataFile(token, folderId) {
   const fileQuery = `name='${FILE_NAME}' and '${folderId}' in parents and trashed=false`
   const searchResponse = await driveRequest(
     token,
-    `${DRIVE_API_URL}/files?q=${encodeQuery(fileQuery)}&fields=files(id,modifiedTime)&spaces=drive`,
+    `${DRIVE_API_URL}/files?q=${encodeQuery(fileQuery)}&fields=files(id,md5Checksum)&spaces=drive`,
   )
   const { files: matchingFiles } = await searchResponse.json()
   return matchingFiles[0] ?? null
+}
+
+/**
+ * Returns `{ id, md5Checksum }` of the data file with this id, or null if it was deleted or moved to the trash.
+ * The checksum changes with the content, so comparing it shows whether another device saved in the meantime.
+ */
+export async function getDataFile(token, fileId, { keepalive = false } = {}) {
+  try {
+    const response = await driveRequest(token, `${DRIVE_API_URL}/files/${fileId}?fields=id,md5Checksum,trashed`, {
+      keepalive,
+    })
+    const { id, md5Checksum, trashed } = await response.json()
+    return trashed ? null : { id, md5Checksum }
+  } catch (err) {
+    if (err.status === 404) return null
+    throw err
+  }
 }
 
 /** Downloads the file's content (`alt=media`) and parses it as JSON. */
@@ -87,7 +112,7 @@ export async function readData(token, fileId) {
 }
 
 /**
- * Creates the data file in the folder with `data` as its content and returns the new file id.
+ * Creates the data file in the folder with `data` as its content and returns its `{ id, md5Checksum }`.
  * Uses a multipart upload so the metadata (name, parent folder, type) and the content
  * are sent in one request. The parts are separated by a random `boundary` string.
  */
@@ -100,24 +125,66 @@ export async function createData(token, folderId, data) {
     `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
     JSON.stringify(data, null, 2) +
     `\r\n--${boundary}--`
-  const response = await driveRequest(token, `${DRIVE_UPLOAD_URL}/files?uploadType=multipart&fields=id`, {
+  const response = await driveRequest(token, `${DRIVE_UPLOAD_URL}/files?uploadType=multipart&fields=id,md5Checksum`, {
     method: 'POST',
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body: multipartBody,
   })
-  return (await response.json()).id
+  return response.json()
 }
 
 /**
  * Replaces the content of an existing data file with `data` (metadata stays unchanged).
  * `keepalive: true` lets the request finish even if the page is closing,
- * e.g. when saving on tab close. Browsers limit keepalive bodies to about 64 KB.
+ * e.g. when saving on tab close. It is ignored for a body too large for it.
+ * Returns the new content's checksum.
  */
 export async function updateData(token, fileId, data, { keepalive = false } = {}) {
-  await driveRequest(token, `${DRIVE_UPLOAD_URL}/files/${fileId}?uploadType=media&fields=id`, {
+  const body = JSON.stringify(data, null, 2)
+  const response = await driveRequest(token, `${DRIVE_UPLOAD_URL}/files/${fileId}?uploadType=media&fields=md5Checksum`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data, null, 2),
-    keepalive,
+    body,
+    keepalive: keepalive && new Blob([body]).size <= MAX_KEEPALIVE_BYTES,
+  })
+  return (await response.json()).md5Checksum
+}
+
+/** True for a file the import may touch: the right name, and owned by the user (not shared by someone else). */
+const isImportFile = (file) => file.ownedByMe === true && file.name.startsWith(IMPORT_FILE_PREFIX)
+
+/** Lists the import files outside the trash, oldest first: [{ id, name, mimeType, size }]. Needs the full scope. */
+export async function listImportFiles(token) {
+  const fileQuery = `name contains '${IMPORT_FILE_PREFIX}' and 'me' in owners and trashed=false`
+  const response = await driveRequest(
+    token,
+    `${DRIVE_API_URL}/files?q=${encodeQuery(fileQuery)}&orderBy=createdTime&pageSize=100` +
+      '&fields=files(id,name,mimeType,size,ownedByMe)&spaces=drive',
+  )
+  return (await response.json()).files.filter(isImportFile)
+}
+
+/** Downloads an import file's text. Throws ImportFileError when it isn't a plain file of a reasonable size. */
+export async function readImportFile(token, file) {
+  if (file.mimeType.startsWith('application/vnd.google-apps.')) {
+    throw new ImportFileError('הקובץ נשמר כמסמך Google ולא כקובץ JSON. בקש מ-Claude לשמור אותו שוב כקובץ רגיל.')
+  }
+  if (Number(file.size) > MAX_IMPORT_FILE_BYTES) throw new ImportFileError('הקובץ גדול מדי.')
+  const response = await driveRequest(token, `${DRIVE_API_URL}/files/${file.id}?alt=media`)
+  return response.text()
+}
+
+/**
+ * Moves one import file to the Drive trash (Google keeps it there for 30 days). The full scope would allow
+ * trashing anything, so the file's name and owner are checked again here and any other file is refused.
+ */
+export async function trashImportFile(token, fileId) {
+  const fileUrl = `${DRIVE_API_URL}/files/${encodeURIComponent(fileId)}`
+  const response = await driveRequest(token, `${fileUrl}?fields=name,ownedByMe`)
+  if (!isImportFile(await response.json())) throw new Error('Refusing to trash a file that is not an import file')
+  await driveRequest(token, `${fileUrl}?fields=id`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trashed: true }),
   })
 }

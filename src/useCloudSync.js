@@ -4,6 +4,7 @@ import * as drive from './google/drive.js'
 import { cleanCategories, mergeCategories } from './categories.js'
 import { mergeCyclic } from './cyclic.js'
 import { mergeTransactions } from './mergeTransactions.js'
+import { mergeThreeWay } from './threeWayMerge.js'
 
 // localStorage flag: '1' means this device has changes that haven't reached Drive yet.
 // Stored (not just kept in memory) so it survives a reload or closing the app while offline.
@@ -12,17 +13,19 @@ const DIRTY_KEY = 'budget-tracker:dirty'
 const SAVE_DELAY_MS = 1500
 
 /**
- * What gets saved: the transactions, the cyclic rules (never their generated occurrences) and the categories.
+ * What gets saved: the transactions, the cyclic rules (never their generated occurrences), the categories and
+ * which import files were already handled ([{ id, status: 'imported' | 'dismissed' }]).
  */
 const savedPart = (data) => ({
   transactions: data.transactions,
   cyclic: data.cyclic,
   categories: data.categories,
+  importedFiles: data.importedFiles,
 })
 /** JSON of the saved part only. Used to compare "what we have" with "what Drive has". */
 const serialize = (data) => JSON.stringify(savedPart(data))
 /** An account with no data, used after sign-out. */
-const EMPTY_DATA = { transactions: [], cyclic: [], categories: cleanCategories(null) }
+const EMPTY_DATA = { transactions: [], cyclic: [], categories: cleanCategories(null), importedFiles: [] }
 
 /**
  * Reads the Drive file's content. Files saved before cyclic rules existed (version 1) have no `cyclic`, and files
@@ -33,6 +36,7 @@ const fromPayload = (remote) => ({
   transactions: Array.isArray(remote?.transactions) ? remote.transactions : [],
   cyclic: Array.isArray(remote?.cyclic) ? remote.cyclic : [],
   categories: cleanCategories(remote?.categories, remote?.customCategories),
+  importedFiles: Array.isArray(remote?.importedFiles) ? remote.importedFiles : [],
 })
 
 /** True when the device has unsaved changes. False if storage is unavailable. */
@@ -55,16 +59,17 @@ const setDirty = (value) => {
 
 /**
  * Builds the content of the Drive file: a format version, a save time, the transactions,
- * the cyclic rules and the categories. Version 2 added `cyclic`, version 3 `categories`.
+ * the cyclic rules, the categories and the handled import files.
+ * Version 2 added `cyclic`, version 3 `categories`, version 4 `importedFiles`.
  */
 const toPayload = (data) => ({
-  version: 3,
+  version: 4,
   updatedAt: new Date().toISOString(),
   ...savedPart(data),
 })
 
 /**
- * Keeps `data` ({ transactions, cyclic, categories }) in sync with Budget Tracker/budget-data.json in the user's Google Drive.
+ * Keeps `data` ({ transactions, cyclic, categories, importedFiles }) in sync with Budget Tracker/budget-data.json in the user's Google Drive.
  *
  * status: 'signed-out' | 'connecting' | 'synced' | 'saving' | 'offline' | 'needs-login' | 'error'
  */
@@ -81,6 +86,10 @@ export default function useCloudSync(data, setData) {
   const fileId = useRef(null)
   // What Drive is known to contain (or, before the first sync, what was loaded from this device)
   const baseline = useRef(serialize(data))
+  // Checksum of the Drive content that `baseline` describes; another value means another device saved since
+  const checksum = useRef(null)
+  // The running upload; the next one waits for it, so this device never collides with itself
+  const queue = useRef(Promise.resolve())
   // Pending delayed upload (see SAVE_DELAY_MS)
   const timer = useRef(null)
   // Makes sure the automatic reconnect runs only once
@@ -107,29 +116,46 @@ export default function useCloudSync(data, setData) {
   }, [])
 
   /**
-   * Uploads the current data to Drive if they differ from `baseline`.
+   * Uploads the current data to Drive if they differ from `baseline`. If another device saved in the meantime,
+   * its changes are first merged into this device's data, so neither side is lost.
+   * `pull` looks for the other device's changes even when there is nothing to upload.
    * Cancels any pending delayed upload first, and does nothing until connected.
    * If the token expired: with `interactive` (only from a click) it opens the sign-in popup,
    * otherwise the status becomes 'needs-login'.
    * `keepalive` lets the request finish while the page is being hidden or closed.
    * Returns the failure status ('offline' | 'needs-login' | 'error') if it failed, otherwise undefined.
    */
-  const upload = useCallback(
-    async ({ keepalive = false, interactive = false } = {}) => {
+  const uploadNow = useCallback(
+    async ({ keepalive = false, interactive = false, pull = false } = {}) => {
       clearTimeout(timer.current)
       if (!fileId.current) return
-      const json = serialize(latest.current)
-      if (json === baseline.current) {
+      let json = serialize(latest.current)
+      if (json === baseline.current && !pull) {
         // Nothing new to save
         setDirty(false)
         setStatus('synced')
         return
       }
-      setStatus('saving')
+      if (json !== baseline.current) setStatus('saving')
       try {
         const token = await auth.getToken({ interactive })
-        await drive.updateData(token, fileId.current, toPayload(latest.current), { keepalive })
-        baseline.current = json
+        const file = await drive.getDataFile(token, fileId.current, { keepalive })
+        if (!file) throw new Error('קובץ הנתונים לא נמצא ב-Drive')
+        if (file.md5Checksum !== checksum.current) {
+          const remote = fromPayload(await drive.readData(token, file.id))
+          const base = JSON.parse(baseline.current)
+          // Set right away, like in connect(): the upload below must already include the other device's changes
+          latest.current = mergeThreeWay(base, latest.current, remote)
+          baseline.current = serialize(remote)
+          checksum.current = file.md5Checksum
+          setData((prev) => mergeThreeWay(base, prev, remote))
+        }
+        json = serialize(latest.current)
+        if (json !== baseline.current) {
+          setStatus('saving')
+          checksum.current = await drive.updateData(token, file.id, toPayload(latest.current), { keepalive })
+          baseline.current = json
+        }
         // Only report 'synced' if nothing changed during the upload;
         // otherwise the change effect has already scheduled the next upload.
         if (serialize(latest.current) === json) {
@@ -140,7 +166,16 @@ export default function useCloudSync(data, setData) {
         return fail(err)
       }
     },
-    [fail],
+    [fail, setData],
+  )
+
+  /** Runs `uploadNow` after any upload already in progress. Same options and result. */
+  const upload = useCallback(
+    (options) => {
+      queue.current = queue.current.then(() => uploadNow(options))
+      return queue.current
+    },
+    [uploadNow],
   )
 
   /**
@@ -164,24 +199,38 @@ export default function useCloudSync(data, setData) {
         auth.rememberEmail(me.emailAddress)
         setUser(me)
 
-        const folderId = await drive.ensureFolder(token)
-        const file = await drive.findDataFile(token, folderId)
+        const knownId = sameAccount ? auth.savedDataFileId() : null
+        let file = knownId ? await drive.getDataFile(token, knownId) : null
+        const folderId = file ? null : await drive.ensureFolder(token)
+        file ??= await drive.findDataFile(token, folderId)
 
         if (!file) {
           // First time: create the Drive file from what this device has
-          fileId.current = await drive.createData(token, folderId, toPayload(latest.current))
+          file = await drive.createData(token, folderId, toPayload(latest.current))
+          fileId.current = file.id
+          checksum.current = file.md5Checksum
           baseline.current = serialize(latest.current)
         } else if (sameAccount && isDirty()) {
           // The same account is back (e.g. its token expired while offline) with changes it made
           // on this device that never reached Drive: keep everything in the cloud and add only
-          // the device's transactions, cyclic rules and categories the cloud doesn't have
+          // the device's transactions, cyclic rules, categories and handled files the cloud doesn't have
           fileId.current = file.id
+          checksum.current = file.md5Checksum
           const remote = fromPayload(await drive.readData(token, file.id))
           const tx = mergeTransactions(remote.transactions, latest.current.transactions)
           const rules = mergeCyclic(remote.cyclic, latest.current.cyclic)
           const categories = mergeCategories(remote.categories, latest.current.categories)
-          const merged = { transactions: tx.merged, cyclic: rules.merged, categories: categories.merged }
-          if (tx.addedCount + rules.addedCount + categories.addedCount > 0) await drive.updateData(token, file.id, toPayload(merged))
+          // Handled files have an id like the rules, and merge the same way
+          const files = mergeCyclic(remote.importedFiles, latest.current.importedFiles)
+          const merged = {
+            transactions: tx.merged,
+            cyclic: rules.merged,
+            categories: categories.merged,
+            importedFiles: files.merged,
+          }
+          if (tx.addedCount + rules.addedCount + categories.addedCount + files.addedCount > 0) {
+            checksum.current = await drive.updateData(token, file.id, toPayload(merged))
+          }
           baseline.current = serialize(merged)
           // Update the ref right away (not only on the next render), so a signOut() that is
           // waiting on this connect sees the merged data as saved
@@ -190,11 +239,14 @@ export default function useCloudSync(data, setData) {
         } else {
           // New device or another account: the cloud data overrides this device's cache
           fileId.current = file.id
+          checksum.current = file.md5Checksum
           const remote = fromPayload(await drive.readData(token, file.id))
           baseline.current = serialize(remote)
+          latest.current = remote
           // Replace local data with Drive's
           setData(remote)
         }
+        auth.rememberDataFileId(file.id)
         setDirty(false)
         setStatus('synced')
       } catch (err) {
@@ -276,5 +328,12 @@ export default function useCloudSync(data, setData) {
     return { ok: true }
   }, [upload, connect, setData])
 
-  return { status, user, error, signIn, signInOtherAccount, signOut, lastEmail: auth.lastEmail(), hasClientId: auth.hasClientId }
+  /** Brings in changes other devices saved, and uploads this device's. Returns like `upload`. */
+  const refresh = useCallback(() => upload({ pull: true }), [upload])
+  /** The newest data, including what a refresh() that just finished brought in. */
+  const getLatest = useCallback(() => latest.current, [])
+  /** The data known to be stored in Drive. */
+  const getSaved = useCallback(() => JSON.parse(baseline.current), [])
+
+  return { refresh, getLatest, getSaved, status, user, error, signIn, signInOtherAccount, signOut, lastEmail: auth.lastEmail(), hasClientId: auth.hasClientId }
 }
